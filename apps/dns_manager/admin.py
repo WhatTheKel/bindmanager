@@ -24,7 +24,7 @@ class RecordInline(admin.TabularInline):
 @admin.register(Zone)
 class ZoneAdmin(admin.ModelAdmin):
     list_display = ('name', 'zone_type', 'ip_version', 'is_dirty', 'serial', 'updated_at')
-    list_filter = ('zone_type', 'ip_version', 'is_dirty')
+    list_filter = ('zone_type', 'ip_version', 'is_dirty', 'ns_from_records')
     search_fields = ('name',)
     inlines = [RecordInline]
     actions = ['mark_dirty']

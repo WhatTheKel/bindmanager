@@ -97,14 +97,24 @@ def auto_reverse_subnet(ip: str) -> str:
 
 def _create_reverse_zone(ip, forward_zone, user):
     """Create the reverse zone for `ip`'s /24 or /64, served by the same
-    nameservers as the forward zone."""
-    from .models import Zone
+    nameservers as the forward zone, with its SOA primary and contact and,
+    if it uses its own NS records, a copy of them."""
+    from .models import Record, Zone
+    from .validators import absolute_name
 
     subnet = auto_reverse_subnet(ip)
     name, version = reverse_zone_for_subnet(subnet)
+    own_ns = (list(forward_zone.own_ns_records().values_list('value', 'ttl'))
+              if forward_zone.ns_from_records else [])
     zone = Zone.objects.create(name=name, zone_type=Zone.ZoneType.REVERSE,
-                               ip_version=version, created_by=user)
+                               ip_version=version, created_by=user,
+                               soa_primary=forward_zone.soa_primary,
+                               soa_contact=forward_zone.soa_contact,
+                               ns_from_records=bool(own_ns))
     zone.nameservers.set(forward_zone.nameservers.all())
+    for value, ttl in own_ns:
+        Record.objects.create(zone=zone, name='@', record_type='NS', ttl=ttl,
+                              value=absolute_name(value, forward_zone.name))
     return zone, subnet
 
 

@@ -41,6 +41,7 @@ class ZoneForm(forms.ModelForm):
         fields = [
             'name', 'zone_type', 'ip_version', 'nameservers',
             'refresh', 'retry', 'expire', 'minimum_ttl', 'default_ttl',
+            'soa_primary', 'soa_contact', 'ns_from_records',
         ]
         widgets = {
             'name':        forms.TextInput(attrs={**_INPUT, 'placeholder': 'example.com'}),
@@ -51,6 +52,8 @@ class ZoneForm(forms.ModelForm):
             'expire':      forms.NumberInput(attrs=_NUMBER),
             'minimum_ttl': forms.NumberInput(attrs=_NUMBER),
             'default_ttl': forms.NumberInput(attrs=_NUMBER),
+            'soa_primary': forms.TextInput(attrs={**_INPUT, 'placeholder': 'first assigned nameserver'}),
+            'soa_contact': forms.TextInput(attrs={**_INPUT, 'placeholder': 'hostmaster@<zone>'}),
         }
 
     def __init__(self, *args, **kwargs):
@@ -72,6 +75,9 @@ class ZoneForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        error = self.instance.own_ns_error(cleaned.get('ns_from_records', False))
+        if error:
+            self.add_error('ns_from_records', error)
         subnet = (cleaned.get('subnet') or '').strip()
         if subnet:
             try:

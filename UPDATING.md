@@ -120,6 +120,11 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > agents 0.2.13+ report it; older ones keep working and show as *?* until
 > you update them (Part 2). No config changes on the nameservers.
 
+> **0.2.14 — per-zone SOA primary, SOA contact and own NS records.** One
+> migration (0008) adds three zone settings, all blank or off, so every
+> zone renders exactly as before: take the backup in 0.3. No agent update
+> and no `.env` changes. See README, *DNS Zone Sync*, for what they do.
+
 ### 1.3 Rebuild and restart
 
 ```bash

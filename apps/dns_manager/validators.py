@@ -127,6 +127,56 @@ def _check_hostname(name: str, what: str, allow_wildcard: bool = False) -> None:
             )
 
 
+# The mailbox part of an SOA contact: no spaces, quotes or zone-file specials.
+_MAILBOX_RE = re.compile(r'^[A-Za-z0-9!#$%&\'*+/=?^_`{|}~.-]{1,63}$')
+
+
+def validate_soa_contact(value: str) -> None:
+    """An e-mail address (hostmaster@example.com) or the same written as a DNS
+    name (hostmaster.example.com.). Blank is allowed: the zone then uses
+    hostmaster.<zone>."""
+    value = (value or '').strip()
+    if not value:
+        return
+    if '@' in value:
+        mailbox, _, domain = value.rpartition('@')
+        if not _MAILBOX_RE.match(mailbox) or mailbox.startswith('.') or mailbox.endswith('.'):
+            raise ValidationError(f'"{value}" is not a valid contact address.')
+        _check_labels(domain.rstrip('.'), 'contact address domain')
+    else:
+        _check_labels(value.rstrip('.'), 'SOA contact')
+
+
+def soa_contact_rname(value: str) -> str:
+    """The SOA contact as the zone file writes it: hostmaster@example.com
+    becomes hostmaster.example.com. (a dot in the mailbox is escaped, so
+    first.last@example.com becomes first\\.last.example.com.)."""
+    value = value.strip()
+    if '@' in value:
+        mailbox, _, domain = value.rpartition('@')
+        return f'{mailbox.replace(".", chr(92) + ".")}.{domain.rstrip(".")}.'
+    return value.rstrip('.') + '.'
+
+
+def absolute_name(value: str, zone_name: str) -> str:
+    """A hostname target as a full name: "@" is the zone, a name without a
+    trailing dot is relative to the zone (as BIND reads it)."""
+    value = value.strip()
+    zone = zone_name.rstrip('.')
+    if value == '@':
+        return f'{zone}.'
+    return value if value.endswith('.') else f'{value}.{zone}.'
+
+
+def validate_soa_primary(value: str) -> None:
+    """The SOA primary server (MNAME). Blank is allowed: the zone then uses
+    its first assigned nameserver."""
+    value = (value or '').strip().rstrip('.')
+    if value:
+        _check_labels(value, 'SOA primary server')
+        _check_hostname(value, 'SOA primary server')
+
+
 def normalize_zone_name(name: str) -> str:
     """Lower-case, drop a trailing dot, and check it's a valid domain name."""
     name = (name or '').strip().lower().rstrip('.')

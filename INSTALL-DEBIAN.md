@@ -279,7 +279,9 @@ In the app: **Manage → Nameservers → + Add Nameserver**.
 - `name` — the nameserver's fully-qualified DNS name (e.g.
   `ns1.example.com`). **This is the only field that ends up in zone
   files:** every zone assigned to this server gets an `NS` record for it,
-  and the first assigned nameserver becomes the SOA primary.
+  and the first assigned nameserver becomes the SOA primary. (A zone can
+  override both: *SOA primary server* and *Use the zone's own NS records*
+  in its SOA settings; see README, *DNS Zone Sync*.)
 - `address` and `config_dir` — informational only (shown in the UI, not
   rendered anywhere, not read by the agent). Use this VM's real IP and
   BIND9's actual zone directory (commonly `/etc/bind/zones`).

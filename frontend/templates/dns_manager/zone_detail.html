@@ -53,6 +53,9 @@
     <div class="detail-item"><div class="key">Retry</div><div class="val monospace">{{ zone.retry }}s</div></div>
     <div class="detail-item"><div class="key">Expire</div><div class="val monospace">{{ zone.expire }}s</div></div>
     <div class="detail-item"><div class="key">Minimum TTL</div><div class="val monospace">{{ zone.minimum_ttl }}s</div></div>
+    <div class="detail-item"><div class="key">Primary server</div><div class="val monospace">{% if zone.soa_primary %}{{ zone.soa_primary }}{% elif zone.ns_from_records %}first own NS record{% else %}first nameserver{% endif %}</div></div>
+    <div class="detail-item"><div class="key">Contact</div><div class="val monospace">{{ zone.soa_contact|default:"hostmaster" }}</div></div>
+    <div class="detail-item"><div class="key">NS records</div><div class="val">{% if zone.ns_from_records %}the zone's own @ NS records{% else %}one per nameserver{% endif %}</div></div>
   </div>
 </div>
 

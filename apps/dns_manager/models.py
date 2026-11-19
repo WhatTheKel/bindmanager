@@ -10,6 +10,7 @@ from django.utils import timezone
 from .validators import (
     normalize_owner, normalize_target, validate_priority,
     validate_record_conflicts, validate_record_value,
+    validate_soa_contact, validate_soa_primary,
 )
 
 
@@ -129,6 +130,28 @@ class Zone(models.Model):
     expire = models.PositiveIntegerField(default=604800)
     minimum_ttl = models.PositiveIntegerField(default=86400)
     default_ttl = models.PositiveIntegerField(default=3600)
+    # SOA overrides; blank keeps the defaults (the first assigned nameserver,
+    # and hostmaster.<zone>.).
+    soa_primary = models.CharField(
+        'SOA primary server', max_length=255, blank=True, default='',
+        validators=[validate_soa_primary],
+        help_text='Host name written as the primary server in the SOA. '
+                  'Blank: the first assigned nameserver (with the zone\'s own '
+                  'NS records: the first of those).')
+    soa_contact = models.CharField(
+        'SOA contact', max_length=255, blank=True, default='',
+        validators=[validate_soa_contact],
+        help_text='E-mail address written in the SOA, e.g. hostmaster@example.com. '
+                  'Blank: hostmaster.<zone>.')
+    # Off: one NS record per assigned nameserver. On: the zone's own apex NS
+    # records are its NS set, e.g. to keep a zone's published NS records as
+    # they were in another system, or to leave a server that serves the zone
+    # out of them. The assigned nameservers still receive the zone either way.
+    ns_from_records = models.BooleanField(
+        'Use the zone\'s own NS records', default=False,
+        help_text='Write only the NS records added to this zone at @, instead '
+                  'of one per assigned nameserver. The assigned nameservers '
+                  'still serve the zone. Add the NS records first.')
     is_dirty = models.BooleanField(default=True, db_index=True)
     # The last zone file that passed central validation, and its serial.
     # Pull agents are only ever served this, so a pending (dirty) or failing
@@ -151,7 +174,8 @@ class Zone(models.Model):
         return self.name
 
     # Fields written into the zone file; changing any of them needs a re-sync.
-    CONTENT_FIELDS = ('name', 'refresh', 'retry', 'expire', 'minimum_ttl', 'default_ttl')
+    CONTENT_FIELDS = ('name', 'refresh', 'retry', 'expire', 'minimum_ttl', 'default_ttl',
+                      'soa_primary', 'soa_contact', 'ns_from_records')
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get('update_fields')
@@ -163,6 +187,21 @@ class Zone(models.Model):
                 if update_fields is not None:
                     kwargs['update_fields'] = set(update_fields) | {'is_dirty', 'updated_at'}
         super().save(*args, **kwargs)
+
+    def own_ns_records(self):
+        """The zone's active NS records at the apex (its NS set when
+        ns_from_records is on), oldest first."""
+        return (self.records.filter(is_active=True, record_type='NS')
+                .filter(models.Q(name__in=('@', '')) | models.Q(name__iexact=f'{self.name}.'))
+                .order_by('pk'))
+
+    def own_ns_error(self, ns_from_records: bool) -> str:
+        """Why ns_from_records can't be on for this zone, or ''. Without NS
+        records at @ the zone would have no NS set and fail its check."""
+        if ns_from_records and (self.pk is None or not self.own_ns_records().exists()):
+            return ('Add the zone\'s NS records at @ first (as records), then turn this on. '
+                    'Without them the zone has no NS records and can\'t be published.')
+        return ''
 
     def serving_status(self) -> list[tuple['NameServer', str, int | None]]:
         """(nameserver, state, serial it serves) for each active nameserver

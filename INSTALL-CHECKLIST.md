@@ -138,6 +138,7 @@ systemctl daemon-reload && systemctl enable --now bindmanager-agent.timer
 | `www` | A | any valid IP |
 
 Don't add an NS record — the app generates it from the assigned nameserver.
+(Unless the zone's *Use the zone's own NS records* setting is on: see README, *DNS Zone Sync*.)
 
 Wait ~3 minutes (app sync 1 min + agent 2 min), or on the VM:
 

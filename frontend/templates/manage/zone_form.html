@@ -68,7 +68,7 @@
     </div>
   </div>
 
-  <details class="card" style="margin-bottom:1rem">
+  <details class="card" style="margin-bottom:1rem"{% if form.soa_primary.errors or form.soa_contact.errors %} open{% endif %}>
     <summary class="card-header" style="cursor:pointer;user-select:none">
       SOA Parameters <span style="color:var(--text-muted);font-weight:400;font-size:.8rem">(click to expand)</span>
     </summary>
@@ -94,6 +94,27 @@
           <label class="form-label" for="{{ form.default_ttl.id_for_label }}">Default TTL (s)</label>
           {{ form.default_ttl }}
         </div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label class="form-label" for="{{ form.soa_primary.id_for_label }}">SOA primary server</label>
+          {{ form.soa_primary }}
+          {% if form.soa_primary.errors %}<ul class="form-errors">{% for e in form.soa_primary.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+          <div class="form-hint">{{ form.soa_primary.help_text }}</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="{{ form.soa_contact.id_for_label }}">SOA contact</label>
+          {{ form.soa_contact }}
+          {% if form.soa_contact.errors %}<ul class="form-errors">{% for e in form.soa_contact.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+          <div class="form-hint">{{ form.soa_contact.help_text }}</div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;font-size:.875rem">
+          {{ form.ns_from_records }}
+          <span>{{ form.ns_from_records.label }}</span>
+        </label>
+        <div class="form-hint">{{ form.ns_from_records.help_text }}</div>
       </div>
     </div>
   </details>

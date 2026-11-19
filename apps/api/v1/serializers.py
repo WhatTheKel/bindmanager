@@ -131,6 +131,7 @@ class ZoneDetailSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'zone_type', 'ip_version', 'serial',
             'refresh', 'retry', 'expire', 'minimum_ttl', 'default_ttl',
+            'soa_primary', 'soa_contact', 'ns_from_records',
             'is_dirty', 'published_serial', 'serving',
             'nameservers', 'nameserver_ids', 'records',
             'created_at', 'updated_at', 'subnet',
@@ -149,6 +150,11 @@ class ZoneDetailSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(e.messages)
 
     def validate(self, attrs):
+        own_ns = attrs.get('ns_from_records',
+                           self.instance.ns_from_records if self.instance is not None else False)
+        error = (self.instance or Zone()).own_ns_error(own_ns)
+        if error:
+            raise serializers.ValidationError({'ns_from_records': [error]})
         subnet = attrs.pop('subnet', '').strip()
         if subnet:
             try:

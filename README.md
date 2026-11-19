@@ -252,7 +252,8 @@ bindmanager/
 │       │   ├── 0004_zone_published_version.py      # last validated zone file served to agents
 │       │   ├── 0005_zone_sync_lock_optional_creator.py  # per-zone sync lock; creator optional
 │       │   ├── 0006_nameserver_agent_checkin.py    # agent version + last check-in per nameserver
-│       │   └── 0007_serving_status.py              # serial each nameserver serves; zone published_at
+│       │   ├── 0007_serving_status.py              # serial each nameserver serves; zone published_at
+│       │   └── 0008_zone_soa_overrides_ns_from_records.py  # per-zone SOA primary/contact; zone's own NS records
 │       ├── models.py           # Zone, Record, NameServer, AuditLog
 │       ├── tasks.py            # Celery: sync_dirty_zones dispatcher (+ central cleanup) + per-zone sync_zone task
 │       ├── templatetags/
@@ -330,7 +331,8 @@ bindmanager/
 │   ├── test_user_menu_role.py  # User-menu role badge: Superuser / Staff / User (3 tests)
 │   ├── test_validators.py      # Record value, CNAME-conflict and duplicate validation (form + API) + named-checkzone error text (49 tests)
 │   ├── test_version.py         # VERSION file → APP_VERSION → template context (2 tests)
-│   └── test_zone_publish.py    # Sync publishes validated files; mid-sync edits re-sync; migration backfill (6 tests)
+│   ├── test_zone_publish.py    # Sync publishes validated files; mid-sync edits re-sync; migration backfill (6 tests)
+│   └── test_zone_soa_ns_overrides.py # SOA primary/contact and own NS records: rendering, validation, re-sync, reverse zones inherit, zone pages (43 tests)
 ├── pytest.ini
 ├── nginx/nginx.conf
 ├── docker/mysql/init.sql       # One-time MySQL database + user creation
@@ -394,7 +396,15 @@ If a sync fails, the zone stays *Pending Sync* and is retried on every scheduled
 
 Everything else is still validated by `named-checkzone` at sync time.
 
-**Zone contents you don't enter yourself:** each zone's `NS` records come from its assigned nameservers (their `name` field), and the SOA primary is the first assigned nameserver. If that name is inside the zone (e.g. `ns1.example.com` for `example.com`), add an `A` record for it — `named-checkzone` rejects the zone without that glue.
+**Zone contents you don't enter yourself:** each zone's `NS` records come from its assigned nameservers (their `name` field), the SOA primary is the first assigned nameserver, and the SOA contact is `hostmaster.<zone>.`. If that name is inside the zone (e.g. `ns1.example.com` for `example.com`), add an `A` record for it — `named-checkzone` rejects the zone without that glue.
+
+Three optional zone settings (Edit Zone → *SOA Parameters*, or the API) change that, for example to keep a zone exactly as another system published it:
+
+- **SOA primary server:** the host name written as the SOA primary.
+- **SOA contact:** an e-mail address such as `hostmaster@example.com`; it's written as `hostmaster.example.com.` (a dot before the `@` is escaped).
+- **Use the zone's own NS records:** the zone's NS set is the `NS` records you add at `@`, instead of one per assigned nameserver. Assigned nameservers still receive and serve the zone, so a server can serve a zone without being listed, and the list can name hosts that aren't BindManager nameservers. Add the `@` NS records first: the setting can't be turned on without them, because the zone would have no NS records. With this on and no SOA primary set, the SOA primary is the first of those NS records.
+
+Left blank or off, they change nothing. A reverse zone created automatically for an `A`/`AAAA` record copies the forward zone's three settings, including its own NS records.
 
 **Reverse zones and PTR records:**
 
@@ -533,7 +543,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (438 total)
+# All tests (508 total)
 pytest
 
 # One module

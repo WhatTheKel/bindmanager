@@ -477,6 +477,9 @@
               <tr><td class="param-name">expire</td><td class="param-type">integer</td><td class="param-opt">optional</td><td>SOA expire time in seconds</td></tr>
               <tr><td class="param-name">minimum_ttl</td><td class="param-type">integer</td><td class="param-opt">optional</td><td>SOA minimum TTL</td></tr>
               <tr><td class="param-name">default_ttl</td><td class="param-type">integer</td><td class="param-opt">optional</td><td>Default record TTL</td></tr>
+              <tr><td class="param-name">soa_primary</td><td class="param-type">string</td><td class="param-opt">optional</td><td>Host name for the SOA primary server. Blank: the first assigned nameserver (with <code>ns_from_records</code>: the zone's first own NS record)</td></tr>
+              <tr><td class="param-name">soa_contact</td><td class="param-type">string</td><td class="param-opt">optional</td><td>SOA contact e-mail, e.g. <code>hostmaster@example.com</code>. Blank: <code>hostmaster.&lt;zone&gt;.</code></td></tr>
+              <tr><td class="param-name">ns_from_records</td><td class="param-type">boolean</td><td class="param-opt">optional</td><td>Write only the zone's own NS records at <code>@</code> instead of one per assigned nameserver (default <code>false</code>). The assigned nameservers still serve the zone. Rejected (<code>400</code>) unless the zone already has an NS record at <code>@</code></td></tr>
               <tr><td class="param-name">nameserver_ids</td><td class="param-type">integer[]</td><td class="param-opt">optional</td><td>List of nameserver IDs to assign</td></tr>
             </tbody>
           </table>
@@ -524,6 +527,9 @@
   "expire":      604800,
   "minimum_ttl": 86400,
   "default_ttl": 3600,
+  "soa_primary": "",
+  "soa_contact": "",
+  "ns_from_records": false,
   "is_dirty":    false,
   "published_serial": 2026070101,
   "serving": [

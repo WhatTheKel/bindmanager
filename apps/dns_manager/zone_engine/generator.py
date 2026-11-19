@@ -3,6 +3,8 @@ from datetime import date
 from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
+from apps.dns_manager.validators import absolute_name, soa_contact_rname
+
 _TEMPLATE_DIR = Path(__file__).parent / 'templates'
 _jinja_env = Environment(
     loader=FileSystemLoader(str(_TEMPLATE_DIR)),
@@ -65,7 +67,19 @@ def _quote_txt(value: str) -> str:
 
 def _build_context(zone) -> tuple[dict, list]:
     ns_list = list(zone.nameservers.all())
-    primary_ns = f'{ns_list[0].name}.' if ns_list else f'ns1.{zone.name}.'
+    records = list(zone.records.filter(is_active=True).order_by('record_type', 'name', 'pk'))
+    # With ns_from_records the zone's own apex NS records (rendered with the
+    # other records below) are its whole NS set.
+    own_ns = [absolute_name(r.value, zone.name) for r in records
+              if zone.ns_from_records and r.record_type == 'NS'
+              and r.name.strip().lower() in ('@', '', f'{zone.name}.'.lower())]
+    if zone.soa_primary:
+        primary_ns = f'{zone.soa_primary.strip().rstrip(".")}.'
+    elif own_ns:
+        primary_ns = own_ns[0]
+    else:
+        primary_ns = f'{ns_list[0].name}.' if ns_list else f'ns1.{zone.name}.'
+    contact = soa_contact_rname(zone.soa_contact) if zone.soa_contact else f'hostmaster.{zone.name}.'
 
     zone_ctx = {
         'name': zone.name,
@@ -75,10 +89,10 @@ def _build_context(zone) -> tuple[dict, list]:
         'expire': zone.expire,
         'minimum_ttl': zone.minimum_ttl,
         'primary_ns': primary_ns,
-        'nameservers': [ns.name for ns in ns_list],
+        'contact': contact,
+        'nameservers': [] if zone.ns_from_records else [ns.name for ns in ns_list],
     }
 
-    records = list(zone.records.filter(is_active=True).order_by('record_type', 'name'))
     record_ctx = []
     for r in records:
         value = r.value

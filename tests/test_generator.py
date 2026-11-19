@@ -71,6 +71,9 @@ def _make_zone(name='example.com', ns_names=None, records=None, serial=1):
     zone.retry = 900
     zone.expire = 604800
     zone.minimum_ttl = 86400
+    zone.soa_primary = ''
+    zone.soa_contact = ''
+    zone.ns_from_records = False
 
     ns_objects = []
     for ns_name in (ns_names if ns_names is not None else ['ns1.example.com']):

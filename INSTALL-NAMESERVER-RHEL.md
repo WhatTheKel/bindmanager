@@ -330,8 +330,9 @@ agent version (e.g. `0.2.4`) and "checked in just now" in the *Agent* column.
 In BindManager, **Manage → Zones → Add Zone**:
 
 - name: your test domain (e.g. `example.com`)
-- nameservers: tick this server (there's no separate "primary NS" field —
-  the SOA primary is taken from the first assigned nameserver)
+- nameservers: tick this server (the SOA primary is the first assigned
+  nameserver unless you fill in *SOA primary server* under *SOA
+  Parameters*)
 
 Then add records:
 
@@ -341,7 +342,9 @@ Then add records:
 | `www` | A | any valid IP | Something to test with |
 
 You do **not** add an NS record yourself — BindManager generates
-`@ IN NS ns1.example.com.` from the zone's assigned nameservers.
+`@ IN NS ns1.example.com.` from the zone's assigned nameservers (unless
+the zone's *Use the zone's own NS records* setting is on; see README,
+*DNS Zone Sync*).
 
 > **Common mistake:** creating `ns1` as an **NS** record with the IP as its
 > value. An NS record always points at a *hostname*, so BIND reads the IP as
