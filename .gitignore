@@ -49,3 +49,6 @@ bind_zones/
 # runtime-generated rndc secret, never source-controlled
 bind_dynamic/
 bind_rndc/
+
+# Local-only architecture overview page
+docs/ARCHITECTURE.html

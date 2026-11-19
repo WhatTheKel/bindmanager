@@ -148,7 +148,9 @@ SESSION_COOKIE_AGE=28800
 # Proxies in front of the app (default 1 = the bundled nginx). Only raise it
 # if you put another proxy or load balancer in front of nginx; it decides
 # which X-Forwarded-For entry is the real client IP (login lockout, API rate
-# limits, audit log).
+# limits, audit log). A proxy on the same host should instead forward to
+# 127.0.0.1:8082 and set X-Forwarded-For and X-Forwarded-Proto: that port
+# passes them through, so this stays 1 while :81 remains usable directly.
 TRUSTED_PROXY_COUNT=1
 
 # Longest expiry users may choose for personal API tokens (days, default 90;
