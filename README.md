@@ -289,7 +289,7 @@ bindmanager/
 │   │   └── js/theme.js         # Theme toggle (shows the theme it switches to), persists to localStorage
 │   └── templates/
 │       ├── base.html           # App shell: topbar, nav, footer (with version), toasts, delete modal
-│       ├── dashboard.html      # Staff dashboard (standalone, no sidebar)
+│       ├── dashboard.html      # Staff dashboard (standalone, no sidebar; incl. zones not live on every nameserver)
 │       ├── accounts/
 │       │   └── api_tokens.html # Create / list / revoke your personal API tokens (token shown once)
 │       ├── registration/
@@ -303,7 +303,6 @@ bindmanager/
 │           ├── audit_log.html
 │           ├── base.html       # Manage sidebar layout
 │           ├── confirm_delete.html  # Shared confirm page for zone/record/nameserver/user deletes
-│           ├── dashboard.html  # Unused — manage_views.dashboard renders top-level dashboard.html instead
 │           ├── nameserver_form.html / nameserver_list.html
 │           ├── record_form.html
 │           ├── user_form.html  # User create / edit form (+ the user's API tokens, Revoke all)
@@ -312,7 +311,7 @@ bindmanager/
 ├── tests/
 │   ├── conftest.py             # Shared fixtures (staff_user, regular_user, zone, nameserver)
 │   ├── test_agent_api.py       # NameServer API key + pull-agent endpoints (published versions) + agent rate limit (16 tests)
-│   ├── test_serving_status.py  # Agent reports served serials; live/updating/behind per nameserver; zone page, dashboard + API (23 tests)
+│   ├── test_serving_status.py  # Agent reports served serials; live/updating/behind per nameserver; zone page, dashboard + API (24 tests)
 │   ├── test_agent_version.py   # Agent reports its version; check-in recorded; Outdated/Unknown/Stale/Never shown; API key masked, shown once, regenerate (18 tests)
 │   ├── test_api_tokens.py      # Personal API tokens: SSO use, roles, hash-only, expiry, revoke, show-once (26 tests)
 │   ├── test_e2e_fixes.py       # Live-test fixes: long TXT split, named load check (app + agent), CAA/host-name/CNAME-target rules, orphan PTRs (50 tests)
@@ -543,7 +542,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (508 total)
+# All tests (509 total)
 pytest
 
 # One module

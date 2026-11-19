@@ -111,6 +111,18 @@ class TestAgentStatusEndpoint:
         client.force_login(staff_user)
         resp = client.get(reverse('dns_manager:manage_dashboard'))
         assert resp.context['behind_zones'] == [(zone, [nameserver.name])]
+        # On the page itself, not only in the context (0.2.13 put the card in
+        # a template the view didn't use)
+        page = resp.content.decode()
+        assert 'Not live on every nameserver (1)' in page
+        assert nameserver.name in page
+
+    def test_dashboard_has_no_behind_card_when_all_live(self, client, zone, nameserver, staff_user):
+        _publish(zone, 5, minutes_ago=1)
+        _report(nameserver, {zone.name: 5})
+        client.force_login(staff_user)
+        resp = client.get(reverse('dns_manager:manage_dashboard'))
+        assert 'Not live on every nameserver' not in resp.content.decode()
 
 
 class TestZonePage:
