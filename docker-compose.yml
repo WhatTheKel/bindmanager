@@ -89,7 +89,6 @@ services:
     restart: unless-stopped
     ports:
       - "81:81"
-      - "444:444"
       # For a TLS-terminating proxy on this host (see nginx/nginx.conf). Keep
       # it on loopback: this port trusts X-Forwarded-For and -Proto as sent.
       - "127.0.0.1:8082:82"
