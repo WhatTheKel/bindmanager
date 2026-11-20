@@ -48,6 +48,28 @@ only the zones assigned to it, validating, and reloading locally.
 
 6. Sanity check before trusting it: `bindmanager_agent.py --dry-run -v`
 
+### Taking over a server that already serves these zones
+
+If named is still serving the zones from somewhere else (another tool's
+files and include), prepare the agent's files first without touching named:
+
+```
+bindmanager_agent.py --stage -v
+```
+
+`--stage` (agent 0.2.16+) fetches, writes and checks every zone file
+(`named-checkzone`) and the include (`named-checkconf`), but never runs
+`rndc` and reports nothing to the app. Run it as often as you like. To
+switch, replace the old include line in `named.conf` with
+`include "<named_conf_include>";`, run `rndc reload`, then enable the timer:
+its first run finds every file current and changes nothing. To go back,
+put the old line back and `rndc reload`.
+
+Don't run the agent *without* `--stage` before that switch: it checks that
+named loads each new serial, and since named is still reading the old
+files, it takes its new files back out again and reports every zone as
+failed.
+
 ## What it will and won't touch
 
 - Only writes `<zones_dir>/<zone>.zone` files and (optionally) the generated

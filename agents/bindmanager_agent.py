@@ -20,6 +20,12 @@ On every invocation it:
   6. Reports the serial named is serving for each assigned zone, so the app
      can show which nameservers have the latest version.
 
+With --stage it does steps 1-4 only (files and include, each checked with
+named-checkzone / named-checkconf) and never runs rndc: for preparing a
+server whose named.conf doesn't include this agent's file yet. Once the
+include is switched over and named reloaded, normal runs find every file
+already current and change nothing.
+
 Only stdlib is used so this can run on a bare nameserver with no pip installs.
 
 Deploy: cron or a systemd timer calling `bindmanager_agent.py --once` every
@@ -45,7 +51,7 @@ from pathlib import Path
 # "Releasing"). Sent as the User-Agent on every request; the app shows it
 # per nameserver in Manage > Nameservers and flags agents older than its own
 # copy of this file.
-AGENT_VERSION = '0.2.13'
+AGENT_VERSION = '0.2.16'
 
 log = logging.getLogger('bindmanager_agent')
 
@@ -290,11 +296,13 @@ def reload_all(cfg: Config) -> None:
         raise RuntimeError(f'rndc reload failed:\n{result.stderr}')
 
 
-def sync(cfg: Config, dry_run: bool = False) -> int:
+def sync(cfg: Config, dry_run: bool = False, stage: bool = False) -> int:
     assigned = fetch_assigned_zones(cfg)
     assigned_by_name = {z['name']: z for z in assigned}
-    if dry_run:
-        return _sync(cfg, assigned_by_name, dry_run=True)
+    if dry_run or stage:
+        # Staging: named doesn't serve these files yet, so there's nothing
+        # true to report (it would show every zone as behind).
+        return _sync(cfg, assigned_by_name, dry_run=dry_run, stage=stage)
     # Report even when the run fails part-way: that's when it matters most.
     try:
         return _sync(cfg, assigned_by_name)
@@ -302,7 +310,8 @@ def sync(cfg: Config, dry_run: bool = False) -> int:
         report_serving(cfg, assigned_by_name)
 
 
-def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False) -> int:
+def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
+          stage: bool = False) -> int:
     manifest = load_manifest(cfg)
 
     changed: list[str] = []
@@ -349,6 +358,13 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False)
 
     write_named_conf_include(cfg, list(present.values()))
 
+    if stage:
+        # named isn't reading these files yet: no rndc, nothing to wait for.
+        save_manifest(cfg, {name: z['serial'] for name, z in present.items()})
+        log.info('staged (named not reloaded): %d written, %d removed, %d failed, '
+                 '%d total assigned', len(changed), len(removed), len(failed), len(assigned_by_name))
+        return 1 if failed else 0
+
     if topology_changed:
         reload_all(cfg)
     else:
@@ -380,6 +396,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=Path('/etc/bindmanager-agent/config.ini'))
     parser.add_argument('--dry-run', action='store_true', help="Report what would change, touch nothing")
+    parser.add_argument('--stage', action='store_true',
+                        help="Write and check zone files and the include, but don't run rndc "
+                             "(before named.conf includes this agent's file)")
     parser.add_argument('-v', '--verbose', action='store_true')
     parser.add_argument('--version', action='version', version=f'bindmanager-agent {AGENT_VERSION}')
     args = parser.parse_args()
@@ -400,7 +419,7 @@ def main() -> int:
             return 1
 
         try:
-            return sync(cfg, dry_run=args.dry_run)
+            return sync(cfg, dry_run=args.dry_run, stage=args.stage)
         except ApiError as exc:
             log.error('API request failed: %s', exc)
             return 1

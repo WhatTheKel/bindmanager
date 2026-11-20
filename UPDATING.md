@@ -125,6 +125,14 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > zone renders exactly as before: take the backup in 0.3. No agent update
 > and no `.env` changes. See README, *DNS Zone Sync*, for what they do.
 
+> **0.2.16 — agent `--stage`; port 444 no longer published.** Agent 0.2.16
+> adds `--stage`, for preparing a nameserver that still serves its zones
+> from another tool (`agents/README.md`). Nothing else in the agent
+> changed: updating existing agents is optional, but until you do, Manage →
+> Nameservers shows them as outdated. `docker-compose.yml` no longer
+> publishes port 444, which nothing listened on. No migrations, no `.env`
+> changes.
+
 ### 1.3 Rebuild and restart
 
 ```bash
