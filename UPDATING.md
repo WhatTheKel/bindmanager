@@ -127,8 +127,9 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 
 > **0.2.16 — agent `--stage`; port 444 no longer published.** Agent 0.2.16
 > adds `--stage`, for preparing a nameserver that still serves its zones
-> from another tool (`agents/README.md`). Nothing else in the agent
-> changed: updating existing agents is optional, but until you do, Manage →
+> from another tool (`agents/README.md`), and always writes zone files and
+> its include as `0644`, so a restrictive umask can't make them unreadable
+> to named. Updating existing agents is optional, but until you do, Manage →
 > Nameservers shows them as outdated. `docker-compose.yml` no longer
 > publishes port 444, which nothing listened on. No migrations, no `.env`
 > changes.

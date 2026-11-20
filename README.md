@@ -312,7 +312,7 @@ bindmanager/
 │   ├── conftest.py             # Shared fixtures (staff_user, regular_user, zone, nameserver)
 │   ├── test_agent_api.py       # NameServer API key + pull-agent endpoints (published versions) + agent rate limit (16 tests)
 │   ├── test_serving_status.py  # Agent reports served serials; live/updating/behind per nameserver; zone page, dashboard + API (24 tests)
-│   ├── test_agent_stage.py     # Agent --stage: writes and checks files + include, never runs rndc; first normal run after the switch changes nothing (4 tests)
+│   ├── test_agent_stage.py     # Agent --stage: writes and checks files + include, never reloads named; refused once switched; first normal run after the switch changes nothing; files 0644 whatever the umask (8 tests)
 │   ├── test_agent_version.py   # Agent reports its version; check-in recorded; Outdated/Unknown/Stale/Never shown; API key masked, shown once, regenerate (18 tests)
 │   ├── test_api_tokens.py      # Personal API tokens: SSO use, roles, hash-only, expiry, revoke, show-once (26 tests)
 │   ├── test_e2e_fixes.py       # Live-test fixes: long TXT split, named load check (app + agent), CAA/host-name/CNAME-target rules, orphan PTRs (50 tests)
@@ -543,7 +543,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (513 total)
+# All tests (517 total)
 pytest
 
 # One module

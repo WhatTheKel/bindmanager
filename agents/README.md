@@ -58,8 +58,9 @@ bindmanager_agent.py --stage -v
 ```
 
 `--stage` (agent 0.2.16+) fetches, writes and checks every zone file
-(`named-checkzone`) and the include (`named-checkconf`), but never runs
-`rndc` and reports nothing to the app. Run it as often as you like. To
+(`named-checkzone`) and the include (`named-checkconf`), but never reloads
+named and reports nothing to the app. (A repeat run asks named, read-only,
+what it serves: see below.) Run it as often as you like. To
 switch, replace the old include line in `named.conf` with
 `include "<named_conf_include>";`, run `rndc reload`, then enable the timer:
 its first run finds every file current and changes nothing. To go back,
@@ -68,7 +69,12 @@ put the old line back and `rndc reload`.
 Don't run the agent *without* `--stage` before that switch: it checks that
 named loads each new serial, and since named is still reading the old
 files, it takes its new files back out again and reports every zone as
-failed.
+failed. After the switch it's the other way round: `--stage` refuses to
+run once named serves the files it wrote, because it would leave named on
+the old version while every file looks current.
+
+The agent writes zone files and the include as `0644` whatever its umask,
+so named can read them when it runs as another user or in a container.
 
 ## What it will and won't touch
 

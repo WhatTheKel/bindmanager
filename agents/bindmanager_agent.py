@@ -21,10 +21,11 @@ On every invocation it:
      can show which nameservers have the latest version.
 
 With --stage it does steps 1-4 only (files and include, each checked with
-named-checkzone / named-checkconf) and never runs rndc: for preparing a
+named-checkzone / named-checkconf) and never reloads named: for preparing a
 server whose named.conf doesn't include this agent's file yet. Once the
 include is switched over and named reloaded, normal runs find every file
-already current and change nothing.
+already current and change nothing. --stage refuses to run once named
+serves the files it wrote (the server has been switched over).
 
 Only stdlib is used so this can run on a bare nameserver with no pip installs.
 
@@ -38,6 +39,7 @@ import configparser
 import fcntl
 import json
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -155,11 +157,17 @@ def local_serial(cfg: Config, name: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
+# Zone files and the include are read by named, often as another user (or in
+# a container): readable by all, whatever umask the agent was started with.
+FILE_MODE = 0o644
+
+
 def write_zone_file(cfg: Config, name: str, content: str) -> None:
     cfg.zones_dir.mkdir(parents=True, exist_ok=True)
     dest = cfg.zones_dir / f'{name}.zone'
     tmp = cfg.zones_dir / f'{name}.zone.tmp'
     tmp.write_text(content, encoding='utf-8')
+    os.chmod(tmp, FILE_MODE)
     try:
         # -k fail: named refuses a primary zone with a bad host name, but
         # named-checkzone on its own only warns, so a zone could pass here
@@ -184,6 +192,7 @@ def restore_zone_file(cfg: Config, name: str, content: str | None) -> None:
         return
     tmp = cfg.zones_dir / f'{name}.zone.tmp'
     tmp.write_text(content, encoding='utf-8')
+    os.chmod(tmp, FILE_MODE)
     tmp.replace(dest)
     try:
         reload_zone(cfg, name)
@@ -212,6 +221,7 @@ def write_named_conf_include(cfg: Config, zones: list[dict]) -> None:
 
     tmp = cfg.named_conf_include.with_suffix('.tmp')
     tmp.write_text(content, encoding='utf-8')
+    os.chmod(tmp, FILE_MODE)
     try:
         result = subprocess.run(
             [cfg.checkconf_bin, str(tmp)], capture_output=True, text=True,
@@ -296,7 +306,35 @@ def reload_all(cfg: Config) -> None:
         raise RuntimeError(f'rndc reload failed:\n{result.stderr}')
 
 
+class AlreadySwitched(Exception):
+    """--stage on a server whose named already serves this agent's files."""
+
+
+def check_not_switched(cfg: Config) -> None:
+    """Refuse to stage once named serves the files a previous run wrote.
+
+    Staging writes files without reloading named. On a server that has been
+    switched over, that leaves named on the old version while every file
+    looks current, so later normal runs would never reload it.
+    """
+    for name in load_manifest(cfg):
+        on_disk = local_serial(cfg, name)
+        if on_disk is None:
+            continue
+        try:
+            serving = loaded_serial(cfg, name)
+        except StatusUnavailable as exc:
+            log.warning('cannot ask named what it serves (%s); staging anyway', exc)
+            return
+        if serving == on_disk:
+            raise AlreadySwitched(
+                f'named already serves {name} at serial {serving} from this agent\'s file: '
+                f'this server has been switched over. Run without --stage.')
+
+
 def sync(cfg: Config, dry_run: bool = False, stage: bool = False) -> int:
+    if stage and not dry_run:
+        check_not_switched(cfg)
     assigned = fetch_assigned_zones(cfg)
     assigned_by_name = {z['name']: z for z in assigned}
     if dry_run or stage:
@@ -359,7 +397,7 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
     write_named_conf_include(cfg, list(present.values()))
 
     if stage:
-        # named isn't reading these files yet: no rndc, nothing to wait for.
+        # named isn't reading these files yet: no reload, nothing to wait for.
         save_manifest(cfg, {name: z['serial'] for name, z in present.items()})
         log.info('staged (named not reloaded): %d written, %d removed, %d failed, '
                  '%d total assigned', len(changed), len(removed), len(failed), len(assigned_by_name))
@@ -397,7 +435,7 @@ def main() -> int:
     parser.add_argument('--config', type=Path, default=Path('/etc/bindmanager-agent/config.ini'))
     parser.add_argument('--dry-run', action='store_true', help="Report what would change, touch nothing")
     parser.add_argument('--stage', action='store_true',
-                        help="Write and check zone files and the include, but don't run rndc "
+                        help="Write and check zone files and the include, but don't reload named "
                              "(before named.conf includes this agent's file)")
     parser.add_argument('-v', '--verbose', action='store_true')
     parser.add_argument('--version', action='version', version=f'bindmanager-agent {AGENT_VERSION}')
@@ -422,6 +460,9 @@ def main() -> int:
             return sync(cfg, dry_run=args.dry_run, stage=args.stage)
         except ApiError as exc:
             log.error('API request failed: %s', exc)
+            return 1
+        except AlreadySwitched as exc:
+            log.error('%s', exc)
             return 1
         except Exception:
             log.exception('sync failed')

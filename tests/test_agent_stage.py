@@ -108,3 +108,47 @@ def test_without_stage_a_server_not_yet_switched_loses_its_new_files(agent, cfg)
 
     assert list(cfg.zones_dir.iterdir()) == []
     assert agent.load_manifest(cfg) == {}
+
+
+def _stage(agent, cfg, **patches):
+    with patch.object(agent, 'fetch_assigned_zones', return_value=ASSIGNED), \
+         patch.object(agent, 'fetch_zone_content', side_effect=_content):
+        if patches:
+            with patch.object(agent, 'loaded_serial', **patches):
+                return agent.sync(cfg, stage=True)
+        return agent.sync(cfg, stage=True)
+
+
+def test_stage_again_before_the_switch(agent, cfg):
+    """named still serves the old tool's serial (or doesn't know the zone)."""
+    assert _stage(agent, cfg) == 0
+    assert _stage(agent, cfg, side_effect=lambda c, n: 2024010100 if n == 'a.example' else None) == 0
+
+
+def test_stage_refused_once_named_serves_the_agents_files(agent, cfg, caplog):
+    assert _stage(agent, cfg) == 0
+    first = {p.name: p.read_text() for p in cfg.zones_dir.iterdir()}
+    # switched over: named serves exactly what the agent wrote
+    with patch.object(agent, 'loaded_serial', side_effect=lambda c, n: agent.local_serial(c, n)), \
+         patch.object(agent, 'fetch_assigned_zones', side_effect=AssertionError('must stop before')):
+        with pytest.raises(agent.AlreadySwitched, match='Run without --stage'):
+            agent.sync(cfg, stage=True)
+    assert {p.name: p.read_text() for p in cfg.zones_dir.iterdir()} == first
+
+
+def test_stage_proceeds_when_named_cannot_be_asked(agent, cfg, caplog):
+    assert _stage(agent, cfg) == 0
+    assert _stage(agent, cfg, side_effect=agent.StatusUnavailable('connection refused')) == 0
+    assert 'staging anyway' in caplog.text
+
+
+def test_files_readable_by_named_whatever_the_umask(agent, cfg):
+    import os
+    import stat
+    old = os.umask(0o077)
+    try:
+        assert _stage(agent, cfg) == 0
+    finally:
+        os.umask(old)
+    for f in [*cfg.zones_dir.iterdir(), cfg.named_conf_include]:
+        assert stat.S_IMODE(f.stat().st_mode) == 0o644, f
