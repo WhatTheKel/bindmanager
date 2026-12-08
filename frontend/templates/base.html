@@ -25,7 +25,7 @@
 <header class="topbar">
   <a class="topbar-brand"
      href="{% if user.is_staff %}{% url 'dns_manager:manage_dashboard' %}{% else %}{% url 'dns_manager:zone_list' %}{% endif %}">
-    <img src="{% if BRANDING_LOGO_URL %}{{ BRANDING_LOGO_URL }}{% else %}{% static 'logo.webp' %}{% endif %}" alt="Logo" style="height:28px;width:auto;vertical-align:middle;margin-right:.5rem">
+    {% if BRANDING_LOGO_URL %}<img src="{{ BRANDING_LOGO_URL }}" alt="Logo" style="height:28px;width:auto;vertical-align:middle;margin-right:.5rem">{% endif %}
     DNS Manager
   </a>
 

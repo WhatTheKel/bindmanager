@@ -345,7 +345,7 @@
   <div class="orb orb-2"></div>
 
   <div class="brand-inner">
-    <img src="{% if BRANDING_LOGO_URL %}{{ BRANDING_LOGO_URL }}{% else %}{% static 'logo.webp' %}{% endif %}" alt="{{ BRANDING_APP_NAME }}" class="brand-logo">
+    {% if BRANDING_LOGO_URL %}<img src="{{ BRANDING_LOGO_URL }}" alt="{{ BRANDING_APP_NAME }}" class="brand-logo">{% endif %}
     <div class="brand-name">{{ BRANDING_APP_NAME }}</div>
     <div class="brand-tagline">DNS Infrastructure Management<br>powered by BIND9</div>
 
