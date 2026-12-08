@@ -5,6 +5,7 @@ The audit trail: old -> new values in every audit entry, the client IP,
 """
 import json
 import logging
+from html.parser import HTMLParser
 import socket
 import threading
 
@@ -220,6 +221,85 @@ class TestAdmin:
         assert nameserver.api_key not in entry.detail
 
 
+class _FormDefaults(HTMLParser):
+    """The values a browser would submit for the admin change form."""
+    def __init__(self):
+        super().__init__()
+        self.data, self._select, self._textarea = {}, None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        name = a.get('name')
+        if tag == 'input' and name and a.get('type') not in ('submit', 'button', 'file'):
+            if a.get('type') in ('checkbox', 'radio'):
+                if 'checked' in a:
+                    self.data.setdefault(name, []).append(a.get('value', 'on'))
+            else:
+                self.data[name] = a.get('value', '')
+        elif tag == 'select' and name:
+            self._select = name
+            self.data.setdefault(name, [])
+        elif tag == 'option' and self._select and 'selected' in a:
+            self.data[self._select].append(a.get('value', ''))
+        elif tag == 'textarea' and name:
+            self._textarea = name
+            self.data[name] = ''
+
+    def handle_endtag(self, tag):
+        if tag == 'select':
+            self._select = None
+        elif tag == 'textarea':
+            self._textarea = None
+
+    def handle_data(self, data):
+        if self._textarea:
+            self.data[self._textarea] += data.lstrip('\n') if not self.data[self._textarea] else data
+
+
+def _form_defaults(client, url):
+    parser = _FormDefaults()
+    parser.feed(client.get(url).content.decode())
+    return {k: v for k, v in parser.data.items() if k != 'csrfmiddlewaretoken'}
+
+
+class TestAdminInlines:
+    def test_zone_page_inline_record_change_and_delete(self, admin_client, zone, record):
+        other = Record.objects.create(zone=zone, name='ftp', record_type='A', value='192.0.2.21')
+        url = reverse('admin:dns_manager_zone_change', args=[zone.pk])
+        data = _form_defaults(admin_client, url)
+        rows = {data[f'records-{i}-id']: i for i in range(int(data['records-TOTAL_FORMS']))
+                if data.get(f'records-{i}-id')}
+        data[f'records-{rows[str(record.pk)]}-value'] = '192.0.2.50'
+        data[f'records-{rows[str(other.pk)]}-DELETE'] = 'on'
+        resp = admin_client.post(url, data)
+        assert resp.status_code == 302, resp.content[:500]
+        update = _last(action='update', entity_type='record')
+        assert update.detail == \
+            '[admin] Updated A "www" in example.com: value: 192.0.2.10 → 192.0.2.50'
+        delete = _last(action='delete', entity_type='record')
+        assert delete.entity_id == other.pk
+        assert delete.detail == '[admin] Deleted A "ftp" from example.com (was 192.0.2.21)'
+        # Only the inline records changed: no empty "zone (no changes)" entry.
+        assert not AuditLog.objects.filter(entity_type='zone').exists()
+
+
+def test_oauth_extra_data_is_never_logged(regular_user):
+    from django import forms
+    from social_django.models import UserSocialAuth
+
+    class Form(forms.ModelForm):
+        class Meta:
+            model = UserSocialAuth
+            fields = ['extra_data']
+
+    social = UserSocialAuth.objects.create(user=regular_user, provider='authentik', uid='u1',
+                                           extra_data={'access_token': 'old-secret'})
+    form = Form({'extra_data': '{"access_token": "new-secret"}'}, instance=social)
+    assert form.is_valid()
+    text = audit.form_changes(form)
+    assert text == 'extra data changed' and 'secret' not in text
+
+
 # ── Log lines ────────────────────────────────────────────────────
 
 class TestLogLines:
@@ -252,6 +332,14 @@ class TestLogLines:
                                     detail='Sync failed: example.com\nline 2')
         assert 'user=system ip=- entity=zone' in audit_lines[0]
         assert 'detail="Sync failed: example.com | line 2"' in audit_lines[0]
+
+    def test_control_characters_are_escaped(self, zone):
+        entry = audit.write('login_fail', 'user', None,
+                            'Failed login for "\x1b[31madmin\x07" from 192.0.2.1')
+        for fmt in ('kv', 'json'):
+            line = audit.format_line(entry, fmt)
+            assert '\x1b' not in line and '\x07' not in line
+        assert '\\\\x1b[31madmin\\\\x07' in audit.format_line(entry, 'kv')
 
     def test_json_format(self, zone, staff_user):
         entry = audit.write('login', 'user', staff_user.pk, 'Login: staff', user=staff_user,

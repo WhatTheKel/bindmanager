@@ -27,8 +27,8 @@ log = logging.getLogger('bindmanager.audit')
 MAX_LINE_DETAIL = 4000
 
 # Fields whose values are never written to the audit trail, only that they
-# changed.
-_SENSITIVE = ('password', 'secret', 'token', 'api_key', 'key_hash')
+# changed. extra_data: social_django's UserSocialAuth keeps OAuth tokens there.
+_SENSITIVE = ('password', 'secret', 'token', 'api_key', 'key_hash', 'extra_data')
 
 
 # ── Writing entries ──────────────────────────────────────────────
@@ -231,6 +231,16 @@ def deleted(obj) -> str:
 
 # ── Sending committed entries to the log / syslog ────────────────
 
+def _printable(text: str) -> str:
+    """Escape control and other non-printing characters (e.g. a typed
+    username with terminal escapes), so a log line can't be faked or garble
+    a log viewer. Line breaks were already turned into ' | '."""
+    if text.isprintable():
+        return text
+    return ''.join(c if c.isprintable() else f'\\x{ord(c):02x}' if ord(c) < 0x100
+                   else f'\\u{ord(c):04x}' for c in text)
+
+
 def _kv(value: str) -> str:
     if value and not any(c in value for c in ' "=\\'):
         return value
@@ -244,13 +254,14 @@ def format_line(entry: AuditLog, fmt: str | None = None) -> str:
         user = entry.user.username
     else:
         user = 'system' if entry.action == AuditLog.Action.SYNC else '-'
-    detail = ' | '.join(line.strip() for line in entry.detail.splitlines() if line.strip())
+    detail = _printable(' | '.join(line.strip() for line in entry.detail.splitlines()
+                                   if line.strip()))
     if len(detail) > MAX_LINE_DETAIL:
         detail = detail[:MAX_LINE_DETAIL] + '… (truncated; full text in the audit log)'
     fields = {
         'time':   entry.created_at.isoformat(timespec='seconds') if entry.created_at else '',
         'action': entry.action,
-        'user':   user,
+        'user':   _printable(user),
         'ip':     entry.ip_address or '-',
         'entity': entry.entity_type,
         'id':     '-' if entry.entity_id is None else str(entry.entity_id),
@@ -305,31 +316,38 @@ def _patch_admin():
         lines = []
         _, formsets = getattr(request, '_audit_admin_forms', (None, []))
         for formset in formsets:
-            for obj in getattr(formset, 'new_objects', []):
-                lines.append((AuditLog.Action.CREATE, obj, created(obj)))
+            new = getattr(formset, 'new_objects', [])
+            gone = getattr(formset, 'deleted_objects', [])
+            for obj in new:
+                lines.append((AuditLog.Action.CREATE, obj, obj.pk, created(obj)))
             for inline_form in formset.forms:
                 obj = inline_form.instance
-                if obj in getattr(formset, 'deleted_objects', []) or obj.pk is None:
-                    continue
-                if obj in getattr(formset, 'new_objects', []):
-                    continue
-                if inline_form.has_changed() and hasattr(inline_form, 'cleaned_data'):
-                    lines.append((AuditLog.Action.UPDATE, obj,
+                if any(obj is o for o in gone):
+                    # Deleting cleared obj.pk; the submitted form still has it.
+                    try:
+                        pk = inline_form[obj._meta.pk.name].value()
+                        pk = getattr(pk, 'pk', pk)
+                    except KeyError:
+                        pk = None
+                    desc = (f'Deleted {record_label(obj)} from {obj.zone.name} '
+                            f'(was {_record_value(obj)})' if isinstance(obj, Record)
+                            else f'Deleted {obj._meta.verbose_name} "{obj}"')
+                    lines.append((AuditLog.Action.DELETE, obj, pk, desc))
+                elif obj.pk is not None and not any(obj is o for o in new) \
+                        and inline_form.has_changed() and hasattr(inline_form, 'cleaned_data'):
+                    lines.append((AuditLog.Action.UPDATE, obj, obj.pk,
                                   updated(obj, form_changes(inline_form))))
-            for obj in getattr(formset, 'deleted_objects', []):
-                desc = (f'Deleted {record_label(obj)} from {obj.zone.name} (was {_record_value(obj)})'
-                        if isinstance(obj, Record) else f'Deleted {obj._meta.verbose_name} "{obj}"')
-                lines.append((AuditLog.Action.DELETE, obj, desc))
         return lines
 
-    def _write_admin(request, action, obj, detail):
-        write(action, obj._meta.model_name, obj.pk, f'[admin] {detail}', request=request)
+    def _write_admin(request, action, obj, detail, pk=None):
+        write(action, obj._meta.model_name, obj.pk if pk is None else pk,
+              f'[admin] {detail}', request=request)
 
     def log_addition(self, request, obj, message):
         entry = original_add(self, request, obj, message)
         _write_admin(request, AuditLog.Action.CREATE, obj, created(obj))
-        for action, inline_obj, detail in _inline_changes(request):
-            _write_admin(request, action, inline_obj, detail)
+        for action, inline_obj, pk, detail in _inline_changes(request):
+            _write_admin(request, action, inline_obj, detail, pk)
         return entry
 
     def log_change(self, request, obj, message):
@@ -339,8 +357,8 @@ def _patch_admin():
         inline = _inline_changes(request)
         if changes or not inline:
             _write_admin(request, AuditLog.Action.UPDATE, obj, updated(obj, changes))
-        for action, inline_obj, detail in inline:
-            _write_admin(request, action, inline_obj, detail)
+        for action, inline_obj, pk, detail in inline:
+            _write_admin(request, action, inline_obj, detail, pk)
         return entry
 
     def log_deletions(self, request, queryset):

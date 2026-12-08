@@ -212,7 +212,7 @@ bindmanager/
 │   │   ├── backends.py         # AuthentikOpenIdConnect — OIDC backend for Authentik
 │   │   ├── context_processors.py  # Injects SSO flags, branding vars (logo, favicon, app name) and APP_VERSION into all templates
 │   │   ├── pipeline.py         # SSO pipeline: ignore_session_user (no linking to a logged-in account), set_staff_flag
-│   │   ├── signals.py          # Writes AuditLog on login / logout / failed login; superuser ⇒ staff
+│   │   ├── signals.py          # Audits login / logout / failed login (with client IP); superuser ⇒ staff
 │   │   ├── client_ip.py        # Real client IP from X-Forwarded-For (TRUSTED_PROXY_COUNT from the right)
 │   │   ├── lockout.py          # Per-IP failed-login lockout (Redis), shared by login page and /api/token/
 │   │   ├── migrations/
@@ -244,7 +244,8 @@ bindmanager/
 │       │   ├── 0005_zone_sync_lock_optional_creator.py  # per-zone sync lock; creator optional
 │       │   ├── 0006_nameserver_agent_checkin.py    # agent version + last check-in per nameserver
 │       │   ├── 0007_serving_status.py              # serial each nameserver serves; zone published_at
-│       │   └── 0008_zone_soa_overrides_ns_from_records.py  # per-zone SOA primary/contact; zone's own NS records
+│       │   ├── 0008_zone_soa_overrides_ns_from_records.py  # per-zone SOA primary/contact; zone's own NS records
+│       │   └── 0009_auditlog_ip_address.py         # client IP on audit log entries
 │       ├── models.py           # Zone, Record, NameServer, AuditLog
 │       ├── tasks.py            # Celery: sync_dirty_zones dispatcher (+ central cleanup) + per-zone sync_zone task
 │       ├── templatetags/
@@ -306,7 +307,7 @@ bindmanager/
 │   ├── test_agent_stage.py     # Agent --stage: writes and checks files + include, never reloads named; refused once switched; first normal run after the switch changes nothing; files 0644 whatever the umask (8 tests)
 │   ├── test_agent_version.py   # Agent reports its version; check-in recorded; Outdated/Unknown/Stale/Never shown; API key masked, shown once, regenerate (18 tests)
 │   ├── test_api_tokens.py      # Personal API tokens: SSO use, roles, hash-only, expiry, revoke, show-once (26 tests)
-│   ├── test_audit_trail.py     # Audit old → new values (UI, API, /admin/), client IP, log lines after commit only, syslog handler (27 tests)
+│   ├── test_audit_trail.py     # Audit old → new values (UI, API, /admin/), client IP, log lines after commit only, syslog handler (30 tests)
 │   ├── test_e2e_fixes.py       # Live-test fixes: long TXT split, named load check (app + agent), CAA/host-name/CNAME-target rules, orphan PTRs (50 tests)
 │   ├── test_bug_sweep.py       # Re-sync on zone/NS changes, name/priority/SRV validation, sync lock + audit de-dup, central cleanup, agent partial failure (67 tests)
 │   ├── test_bug_sweep_2.py     # One-line values, inactive nameservers kept on zone edit, sync_zones publishes, TTL 0, no password-reset pages (15 tests)
@@ -519,7 +520,7 @@ curl http://<host>:81/api/v1/zones/ \
 | GET / PATCH / DELETE | `/api/v1/records/{id}/` | Retrieve, update, or delete a record |
 | GET / POST | `/api/v1/nameservers/` | List or create nameservers |
 | GET / PATCH / DELETE | `/api/v1/nameservers/{id}/` | Retrieve, update, or delete a nameserver |
-| GET | `/api/v1/audit/` | Audit log (read-only) |
+| GET | `/api/v1/audit/` | Audit log (read-only), with old → new values and the client IP — see [Audit Log & Syslog](#audit-log--syslog) |
 | GET | `/api/v1/agent/zones/` | Pull agent: zones assigned to this nameserver (`Authorization: ApiKey <key>`, not JWT) |
 | GET | `/api/v1/agent/zones/{name}/` | Pull agent: the last validated (published) zone file for one assigned zone |
 | POST | `/api/v1/agent/status/` | Pull agent (0.2.13+): `{"serving": {"<zone>": <serial or null>}}`, what named serves after each run |
@@ -535,7 +536,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (544 total)
+# All tests (547 total)
 pytest
 
 # One module

@@ -134,6 +134,15 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > publishes port 444, which nothing listened on. No migrations, no `.env`
 > changes.
 
+> **0.2.18 — audit trail with old → new values; optional syslog.** One
+> migration (0009) adds the client IP to audit log entries: take the backup
+> in 0.3. From this version every change records old → new values, changes
+> made in `/admin/` are audited too, and each audit entry is also written to
+> the container log. To send it to a syslog server or Graylog, add the
+> commented `AUDIT_SYSLOG_*` settings from `.env.example` to `.env` (see
+> docs/REFERENCE.md, *Audit Log & Syslog*); left out, nothing is sent. No
+> agent update.
+
 ### 1.3 Rebuild and restart
 
 ```bash

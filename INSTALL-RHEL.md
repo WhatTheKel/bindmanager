@@ -212,6 +212,10 @@ DB_PASSWORD=<the password from 2.2>
 
 No `REDIS_URL`: the stack's own `redis` service is used.
 
+Optional: to send the audit log to a syslog server or Graylog, uncomment the
+`AUDIT_SYSLOG_*` lines in `.env` and set the address (see
+[docs/REFERENCE.md, *Audit Log & Syslog*](docs/REFERENCE.md#audit-log--syslog)).
+
 ### 2.4 Build and start
 
 ```bash
@@ -369,6 +373,8 @@ App-side problems specific to a RHEL host:
       plain HTTP on :81
 - [ ] Rotate a leaked agent key: **Manage → Nameservers** → **Regenerate**
       on the row, then update `config.ini`
+- [ ] Audit log kept outside the app too, if you need it for compliance:
+      `AUDIT_SYSLOG_ADDRESS` in `.env` (syslog / Graylog / SIEM)
 
 ---
 

@@ -822,7 +822,7 @@
             <code class="ep-path">/api/v1/audit/</code>
             &nbsp;<span class="auth-pill">Read-only</span>
           </div>
-          <p class="ep-desc">List audit log entries. Covers zone/record/nameserver changes, zone syncs, and user login events.</p>
+          <p class="ep-desc">List audit log entries. Covers zone/record/nameserver/user changes (updates with old → new values), API token events, zone syncs, and user login events, including changes made in <code>/admin/</code> (detail starts with <code>[admin]</code>) and through this API (<code>[API]</code>). <code>ip_address</code> is the client the action came from; empty for zone syncs.</p>
         </div>
         <div class="ep-body">
           <div class="ep-label">Query Parameters</div>
