@@ -829,7 +829,7 @@
           <table class="param-table">
             <thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead>
             <tbody>
-              <tr><td class="param-name">entity_type</td><td class="param-type">string</td><td><code>zone</code>, <code>record</code>, <code>nameserver</code>, <code>user</code></td></tr>
+              <tr><td class="param-name">entity_type</td><td class="param-type">string</td><td><code>zone</code>, <code>record</code>, <code>nameserver</code>, <code>user</code>, <code>api_token</code>; changes made in <code>/admin/</code> use the model name</td></tr>
               <tr><td class="param-name">action</td><td class="param-type">string</td><td><code>create</code>, <code>update</code>, <code>delete</code>, <code>sync</code>, <code>login</code>, <code>logout</code>, <code>login_fail</code></td></tr>
               <tr><td class="param-name">search</td><td class="param-type">string</td><td>Search in entity_type or detail text</td></tr>
               <tr><td class="param-name">ordering</td><td class="param-type">string</td><td><code>created_at</code> or <code>-created_at</code></td></tr>
@@ -843,8 +843,9 @@
   "action":      "create",
   "entity_type": "record",
   "entity_id":   5,
-  "detail":      "Added A \"www\" to example.com",
+  "detail":      "Added A \"www\" to example.com: 192.0.2.10",
   "username":    "admin",
+  "ip_address":  "198.51.100.7",
   "created_at":  "2026-07-01T08:00:00Z"
 }</pre>
           </div>

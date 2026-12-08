@@ -9,6 +9,7 @@ then the install guide for your OS.
 [Docker Services](#docker-services) · [DNS Zone Sync](#dns-zone-sync) ·
 [Let's Encrypt](#lets-encrypt-dns-01-for-managed-zones) · [REST API](#rest-api) ·
 [Running Tests](#running-tests) · [Security](#security) ·
+[Audit Log & Syslog](#audit-log--syslog) ·
 [White-Label Branding](#white-label-branding) · [SSO](#sso-optional) ·
 [Updating](#updating) · [Common Commands](#common-commands) ·
 [Networking Notes](#networking-notes)
@@ -140,6 +141,11 @@ TRUSTED_PROXY_COUNT=1
 # 0 also allows tokens that never expire — not recommended). Superusers can
 # always choose "No expiry".
 API_TOKEN_MAX_DAYS=90
+
+# Optional: send every audit log entry to a syslog server / SIEM as well
+# (see "Audit Log & Syslog"). Leave unset to keep the audit log in the app only.
+# AUDIT_SYSLOG_ADDRESS=syslog.example.com:514
+# AUDIT_SYSLOG_PROTOCOL=udp
 ```
 
 ### 4. Build and Start
@@ -224,6 +230,8 @@ bindmanager/
 │   │       └── urls.py         # Custom API docs at /api/v1/; DRF router for REST endpoints
 │   └── dns_manager/
 │       ├── admin.py            # NameServerAdmin, ZoneAdmin (+ Record inline, mark_dirty action), RecordAdmin, AuditLogAdmin
+│       ├── audit.py            # Writes audit entries (old → new values, client IP), audits /admin/ changes, sends each committed entry to the log
+│       ├── syslog.py           # AuditSyslogHandler — RFC 5424 over UDP/TCP for AUDIT_SYSLOG_ADDRESS; never blocks startup
 │       ├── forms.py            # NameServerForm, ZoneForm, RecordForm, UserCreateForm, UserEditForm
 │       ├── manage_views.py     # Staff CRUD views
 │       ├── management/commands/
@@ -298,6 +306,7 @@ bindmanager/
 │   ├── test_agent_stage.py     # Agent --stage: writes and checks files + include, never reloads named; refused once switched; first normal run after the switch changes nothing; files 0644 whatever the umask (8 tests)
 │   ├── test_agent_version.py   # Agent reports its version; check-in recorded; Outdated/Unknown/Stale/Never shown; API key masked, shown once, regenerate (18 tests)
 │   ├── test_api_tokens.py      # Personal API tokens: SSO use, roles, hash-only, expiry, revoke, show-once (26 tests)
+│   ├── test_audit_trail.py     # Audit old → new values (UI, API, /admin/), client IP, log lines after commit only, syslog handler (27 tests)
 │   ├── test_e2e_fixes.py       # Live-test fixes: long TXT split, named load check (app + agent), CAA/host-name/CNAME-target rules, orphan PTRs (50 tests)
 │   ├── test_bug_sweep.py       # Re-sync on zone/NS changes, name/priority/SRV validation, sync lock + audit de-dup, central cleanup, agent partial failure (67 tests)
 │   ├── test_bug_sweep_2.py     # One-line values, inactive nameservers kept on zone edit, sync_zones publishes, TTL 0, no password-reset pages (15 tests)
@@ -526,7 +535,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (517 total)
+# All tests (544 total)
 pytest
 
 # One module
@@ -553,7 +562,7 @@ The following controls are active out of the box:
 | Session timeout | 8 hours (configurable via `SESSION_COOKIE_AGE` in `.env`) |
 | Login rate limiting | Per client IP, shared by the login page and `/api/token/`: after 10 failed attempts within 5 minutes every attempt gets HTTP 429 — checked before the password, so even the right one is refused until it expires. The IP is the one nginx saw (`TRUSTED_PROXY_COUNT`, default 1), so a faked `X-Forwarded-For` can't dodge it or fake the IP in the audit log. Counted in Redis, shared by all workers |
 | API rate limiting | DRF throttling — 20/min anonymous, 300/min authenticated, 300/min per pull-agent key, applied to every REST endpoint |
-| Audit log integrity | Append-only from application code; add/change/delete disabled in the Django admin |
+| Audit log integrity | Append-only from application code; add/change/delete disabled in the Django admin. Every change records old → new values and the client IP, including changes made in `/admin/`; entries can also be sent to syslog / a SIEM (see [Audit Log & Syslog](#audit-log--syslog)) |
 | API docs | `/api/v1/` requires `is_superuser=True` — staff-only users are redirected to login |
 | Personal API tokens | Only a SHA-256 hash is stored; shown once at creation; expire after at most `API_TOKEN_MAX_DAYS` (default 90), except that a superuser may create one that never expires (it stops working if they lose superuser); refused for deactivated users; revocable by the owner, or all at once by a superuser; create/revoke audited without the token |
 | No password reset by email | Only `/accounts/login/` and `/accounts/logout/` are routed — Django's password reset/change pages aren't exposed (no mail server is configured, and SSO users have no local password). A superuser sets local passwords in `/admin/` or with `manage.py changepassword` |
@@ -567,8 +576,73 @@ Production-only (enabled in `config/settings/production.py`):
 Known gaps (require additional tooling or infrastructure decisions):
 - First-time SSO users get Staff automatically — anyone who can sign in through your Okta/Authentik application can manage DNS. Restrict who may use that application in the identity provider
 - No MFA support
-- No audit log archival/retention policy
+- No audit log archival/retention policy in the app (forward it to syslog / a SIEM to keep it elsewhere)
 - TLS termination is the deployer's responsibility
+
+---
+
+## Audit Log & Syslog
+
+Every action is written to the audit log (**Manage → Audit Log**,
+`GET /api/v1/audit/`, read-only in `/admin/`):
+
+| Area | Events |
+|---|---|
+| Sign-in | Login, logout, failed login (username tried) |
+| Zones | Created, updated, deleted |
+| Records | Added, updated, deleted, including PTR records changed automatically |
+| Sync | Zone synced (serial), sync failed (BIND's reason) |
+| Nameservers | Added, updated, deleted, API key regenerated |
+| Users | Created, updated (including role changes), deleted |
+| API tokens | Created, revoked |
+
+Each entry has the time, action, user (`system` for syncs), the client IP
+and what was changed. Updates list **old → new** values, for example
+`Updated A "www" in example.com: value: 192.0.2.10 → 192.0.2.20; TTL: zone default → 300`;
+deletions keep what the object was. Changes made through the API start with
+`[API]`, and changes made in the Django admin (`/admin/`, any model) with
+`[admin]`. Passwords, API tokens and nameserver API keys are never written —
+only that a password changed.
+
+### Sending it to syslog / a SIEM
+
+Each entry is also written as one line to the container log
+(`docker compose logs web worker`), once its change is committed. To send
+the same lines to a syslog server, set in `.env` and restart
+(`docker compose up -d`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AUDIT_SYSLOG_ADDRESS` | *(unset: off)* | `host` or `host:port` (port 514 by default); `[2001:db8::5]:514` for IPv6 |
+| `AUDIT_SYSLOG_PROTOCOL` | `udp` | `udp` or `tcp` (TCP messages end with a newline, which rsyslog and syslog-ng expect) |
+| `AUDIT_SYSLOG_FACILITY` | `local0` | Syslog facility: `local0` … `local7`, `user`, `auth`, … |
+| `AUDIT_SYSLOG_HOSTNAME` | container hostname | Host name written in each message — set it to the app server's name |
+| `AUDIT_LOG_FORMAT` | `kv` | `kv` (key=value) or `json`; applies to the container log too |
+
+Messages are RFC 5424, app name `bindmanager`, message ID `audit`, severity
+info:
+
+```
+<134>1 2026-12-08T01:13:49.962Z dns-app bindmanager - audit - audit_id=9 time=2026-12-08T01:13:49+00:00 action=update user=admin ip=198.51.100.7 entity=record id=3 detail="Updated A \"api\" in example.com: value: 192.0.2.20 → 192.0.2.21; TTL: zone default → 600"
+```
+
+With `AUDIT_LOG_FORMAT=json` the part after `audit - ` is one JSON object
+with the keys `audit_id`, `time`, `action`, `user`, `ip`, `entity`, `id`,
+`detail` and `app`.
+
+Good to know:
+
+- **TLS is not built in.** To encrypt, send to an rsyslog or syslog-ng on the
+  app host (or nearby) and forward from there over TLS.
+- **Syslog can't take the app down.** Nothing connects at startup, every
+  send has a 2-second timeout, and after a failure lines are dropped for 30
+  seconds at a time, with one warning in the container log, until the server
+  answers again. Anything not sent is still in the audit log in the
+  database, which stays the full record. A wrong setting (e.g.
+  `AUDIT_SYSLOG_PROTOCOL=tls`) stops the app at startup with a clear error.
+- A very long detail is cut at 4,000 characters in the log line only.
+- Docker containers send from the host's address; allow it on the syslog
+  server's firewall.
 
 ---
 

@@ -9,6 +9,7 @@ from django.db.models import Count, Q
 
 from apps.dns_manager.models import Zone, Record, NameServer, AuditLog
 from apps.dns_manager.ptr import remove_ptr, rename_ptrs, snapshot
+from apps.dns_manager import audit
 from .serializers import (
     ZoneListSerializer, ZoneDetailSerializer,
     RecordSerializer, NameServerSerializer, AuditLogSerializer,
@@ -35,38 +36,36 @@ class IsStaffOrReadOnly(permissions.BasePermission):
 class AuditMixin:
     """
     Mixin that writes an AuditLog entry for every create / update / destroy
-    performed through the API. Set audit_entity_type on the viewset.
+    performed through the API, with old -> new values for updates. Set
+    audit_entity_type on the viewset.
     """
     audit_entity_type = ''
 
-    def _audit_label(self, instance):
-        return str(instance)
-
-    def _write_log(self, action, entity_id, label):
-        AuditLog.objects.create(
-            user=self.request.user if self.request.user.is_authenticated else None,
-            action=action,
-            entity_type=self.audit_entity_type,
-            entity_id=entity_id,
-            detail=f'[API] {action} {self.audit_entity_type}: {label}',
-        )
+    def _write_log(self, action, entity_id, detail):
+        audit.write(action, self.audit_entity_type, entity_id, f'[API] {detail}',
+                    request=self.request)
 
     def perform_create(self, serializer):
         model = serializer.Meta.model
         field_names = {f.name for f in model._meta.get_fields()}
         kwargs = {'created_by': self.request.user} if 'created_by' in field_names else {}
         instance = serializer.save(**kwargs)
-        self._write_log(AuditLog.Action.CREATE, instance.pk, self._audit_label(instance))
+        self._write_log(AuditLog.Action.CREATE, instance.pk, audit.created(instance))
 
     def perform_update(self, serializer):
+        # Read the old values from the database: validation may already have
+        # changed the instance.
+        model = type(serializer.instance)
+        before = audit.snapshot(model.objects.get(pk=serializer.instance.pk))
         instance = serializer.save()
-        self._write_log(AuditLog.Action.UPDATE, instance.pk, self._audit_label(instance))
+        self._write_log(AuditLog.Action.UPDATE, instance.pk,
+                        audit.updated(instance, audit.diff(instance, before)))
 
     def perform_destroy(self, instance):
-        label = self._audit_label(instance)
-        pk    = instance.pk
+        detail = audit.deleted(instance)
+        pk     = instance.pk
         instance.delete()
-        self._write_log(AuditLog.Action.DELETE, pk, label)
+        self._write_log(AuditLog.Action.DELETE, pk, detail)
 
 
 class ZoneViewSet(AuditMixin, viewsets.ModelViewSet):
@@ -101,19 +100,13 @@ class ZoneViewSet(AuditMixin, viewsets.ModelViewSet):
             return ZoneListSerializer
         return ZoneDetailSerializer
 
-    def _audit_label(self, instance):
-        return instance.name
-
     @transaction.atomic
     def perform_update(self, serializer):
         old_name = serializer.instance.name
         super().perform_update(serializer)
         for change in rename_ptrs(old_name, serializer.instance.name):
-            AuditLog.objects.create(
-                user=self.request.user, action=AuditLog.Action.UPDATE,
-                entity_type=change.entity_type, entity_id=change.entity_id,
-                detail=f'[API] {change.message}',
-            )
+            audit.write(AuditLog.Action.UPDATE, change.entity_type, change.entity_id,
+                        f'[API] {change.message}', request=self.request)
 
     @action(detail=True, methods=['get'], url_path='records')
     def zone_records(self, request, pk=None):
@@ -162,9 +155,6 @@ class RecordViewSet(AuditMixin, viewsets.ModelViewSet):
 
         return qs
 
-    def _audit_label(self, instance):
-        return f'{instance.record_type} {instance.name} → {instance.zone.name}'
-
     _PTR_AUDIT = {
         'create': AuditLog.Action.CREATE,
         'update': AuditLog.Action.UPDATE,
@@ -177,11 +167,8 @@ class RecordViewSet(AuditMixin, viewsets.ModelViewSet):
     def _audit_ptr_changes(self, changes):
         for change in changes:
             if change.action in self._PTR_AUDIT:
-                AuditLog.objects.create(
-                    user=self.request.user, action=self._PTR_AUDIT[change.action],
-                    entity_type=change.entity_type, entity_id=change.entity_id,
-                    detail=f'[API] {change.message}',
-                )
+                audit.write(self._PTR_AUDIT[change.action], change.entity_type,
+                            change.entity_id, f'[API] {change.message}', request=self.request)
 
     # The record and its PTR record / reverse zone are saved together.
     @transaction.atomic
@@ -210,8 +197,6 @@ class NameServerViewSet(AuditMixin, viewsets.ModelViewSet):
     search_fields      = ['name', 'address']
     ordering_fields    = ['name', 'address', 'is_active']
 
-    def _audit_label(self, instance):
-        return instance.name
 
 
 class AuditLogViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):

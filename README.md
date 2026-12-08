@@ -20,8 +20,8 @@ nameservers automatically, and keeps a record of who changed what.
 - **All your nameservers stay in step.** Each nameserver runs a small agent
   that fetches its zones from BindManager. You can see at a glance which
   servers are serving the latest version of each zone.
-- **You know who changed what.** Every edit, sync and login is written to an
-  audit log.
+- **You know who changed what.** Every edit (with old and new values), sync
+  and login is written to an audit log, which can also be sent to syslog.
 - **Safe to hand to your team.** Read-only users, staff who can make
   changes, and admins who manage users. Sign in with a local account or
   through Okta / Authentik.
@@ -34,7 +34,7 @@ nameservers automatically, and keeps a record of who changed what.
 | 🔁 **Reverse DNS made easy** | Create a reverse zone from a subnet (`192.0.2.0/24`), and keep PTR records in step with A/AAAA records in one click |
 | 🖥️ **Multiple nameservers** | Pull agents on each nameserver, with live status: last check-in, agent version and the serial each server is serving |
 | ✅ **Built-in checks** | Valid names and values, CNAME conflicts and duplicates are rejected with a clear message before anything is saved |
-| 📜 **Audit log** | Every create, update, delete, sync and login, with user and time |
+| 📜 **Audit log** | Every change with old → new values, user, IP and time, including sign-ins and syncs; can be sent to syslog / your SIEM |
 | 🔌 **REST API** | Zones, records, nameservers and the audit log over a REST API, with personal API tokens and an interactive reference page |
 | 🔒 **Let's Encrypt** | Issue certificates, wildcards included, for any zone you manage (DNS-01) |
 | 🎨 **Your brand** | Light and dark themes; your own logo, favicon and app name without rebuilding |

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from .models import Zone, Record, NameServer, AuditLog
 from .forms import ZoneForm, RecordForm, NameServerForm, UserCreateForm, UserEditForm
 from .ptr import remove_ptr, rename_ptrs, snapshot, sync_ptr
+from . import audit
 
 
 def staff_required(view_func):
@@ -40,13 +41,7 @@ def superuser_required(view_func):
 
 
 def _audit(request, action, entity_type, entity_id, detail):
-    AuditLog.objects.create(
-        user=request.user,
-        action=action,
-        entity_type=entity_type,
-        entity_id=entity_id,
-        detail=detail,
-    )
+    audit.write(action, entity_type, entity_id, detail, request=request)
 
 
 # ── Dashboard ────────────────────────────────────────────────────
@@ -113,7 +108,7 @@ def zone_add(request):
         zone.created_by = request.user
         zone.save()
         form.save_m2m()
-        _audit(request, AuditLog.Action.CREATE, 'zone', zone.pk, f'Created zone {zone.name}')
+        _audit(request, AuditLog.Action.CREATE, 'zone', zone.pk, audit.created(zone))
         messages.success(request, f'Zone "{zone.name}" created.')
         return redirect('dns_manager:manage_zone_detail', pk=zone.pk)
     return render(request, 'manage/zone_form.html', {'form': form, 'title': 'Add Zone'})
@@ -147,11 +142,13 @@ def zone_detail(request, pk):
 def zone_edit(request, pk):
     zone = get_object_or_404(Zone, pk=pk)
     old_name = zone.name   # read now: validating the form renames the instance
+    before = audit.snapshot(zone)
     form = ZoneForm(request.POST or None, instance=zone)
     if form.is_valid():
         with transaction.atomic():
             form.save()
-            _audit(request, AuditLog.Action.UPDATE, 'zone', zone.pk, f'Updated zone {zone.name}')
+            _audit(request, AuditLog.Action.UPDATE, 'zone', zone.pk,
+                   audit.updated(zone, audit.diff(zone, before)))
             messages.success(request, f'Zone "{zone.name}" updated.')
             _report_ptr(request, rename_ptrs(old_name, zone.name),
                         f'zone {old_name} renamed to {zone.name}')
@@ -166,8 +163,9 @@ def zone_delete(request, pk):
     zone = get_object_or_404(Zone, pk=pk)
     if request.method == 'POST':
         name = zone.name
+        detail = audit.deleted(zone)
         zone.delete()
-        _audit(request, AuditLog.Action.DELETE, 'zone', pk, f'Deleted zone {name}')
+        _audit(request, AuditLog.Action.DELETE, 'zone', pk, detail)
         messages.success(request, f'Zone "{name}" deleted.')
         return redirect('dns_manager:manage_zone_list')
     return render(request, 'manage/confirm_delete.html', {
@@ -218,8 +216,7 @@ def record_add(request, zone_pk):
             record.zone = zone
             record.created_by = request.user
             record.save()
-            _audit(request, AuditLog.Action.CREATE, 'record', record.pk,
-                   f'Added {record.record_type} "{record.name}" to {zone.name}')
+            _audit(request, AuditLog.Action.CREATE, 'record', record.pk, audit.created(record))
             messages.success(request, f'{record.record_type} record added.')
             if form.cleaned_data.get('sync_ptr'):
                 _sync_ptr(request, record)
@@ -234,12 +231,13 @@ def record_edit(request, zone_pk, pk):
     zone = get_object_or_404(Zone, pk=zone_pk)
     record = get_object_or_404(Record, pk=pk, zone=zone)
     before = snapshot(record)   # the form rewrites the instance while validating
+    audit_before = audit.snapshot(record)
     form = RecordForm(request.POST or None, instance=record)
     if form.is_valid():
         with transaction.atomic():
             form.save()
             _audit(request, AuditLog.Action.UPDATE, 'record', record.pk,
-                   f'Updated {record.record_type} "{record.name}" in {zone.name}')
+                   audit.updated(record, audit.diff(record, audit_before)))
             messages.success(request, 'Record updated.')
             if form.cleaned_data.get('sync_ptr'):
                 _sync_ptr(request, record, old=before)
@@ -256,10 +254,10 @@ def record_delete(request, zone_pk, pk):
     if request.method == 'POST':
         label = f'{record.record_type} "{record.name}"'
         before = snapshot(record)
+        detail = audit.deleted(record)
         with transaction.atomic():
             record.delete()
-            _audit(request, AuditLog.Action.DELETE, 'record', pk,
-                   f'Deleted {label} from {zone.name}')
+            _audit(request, AuditLog.Action.DELETE, 'record', pk, detail)
             messages.success(request, 'Record deleted.')
             _report_ptr(request, remove_ptr(before, pk), f'{label} deleted from {zone.name}')
         return redirect('dns_manager:manage_zone_detail', pk=zone.pk)
@@ -300,8 +298,7 @@ def nameserver_add(request):
     form = NameServerForm(request.POST or None)
     if form.is_valid():
         ns = form.save()
-        _audit(request, AuditLog.Action.CREATE, 'nameserver', ns.pk,
-               f'Created nameserver {ns.name}')
+        _audit(request, AuditLog.Action.CREATE, 'nameserver', ns.pk, audit.created(ns))
         messages.success(request, f'Nameserver "{ns.name}" added. Copy its API key now: '
                                   f'it is only shown once.')
         _show_key_once(request, ns)
@@ -314,11 +311,12 @@ def nameserver_add(request):
 @staff_required
 def nameserver_edit(request, pk):
     ns = get_object_or_404(NameServer, pk=pk)
+    before = audit.snapshot(ns)
     form = NameServerForm(request.POST or None, instance=ns)
     if form.is_valid():
         form.save()   # a rename re-syncs its zones (NameServer.save)
         _audit(request, AuditLog.Action.UPDATE, 'nameserver', ns.pk,
-               f'Updated nameserver {ns.name}')
+               audit.updated(ns, audit.diff(ns, before)))
         messages.success(request, f'Nameserver "{ns.name}" updated.')
         return redirect('dns_manager:manage_nameserver_list')
     return render(request, 'manage/nameserver_form.html', {
@@ -344,9 +342,9 @@ def nameserver_delete(request, pk):
     ns = get_object_or_404(NameServer, pk=pk)
     if request.method == 'POST':
         name = ns.name
+        detail = audit.deleted(ns)
         ns.delete()   # re-syncs its zones (NameServer.delete)
-        _audit(request, AuditLog.Action.DELETE, 'nameserver', pk,
-               f'Deleted nameserver {name}')
+        _audit(request, AuditLog.Action.DELETE, 'nameserver', pk, detail)
         messages.success(request, f'Nameserver "{name}" deleted.')
         return redirect('dns_manager:manage_nameserver_list')
     return render(request, 'manage/confirm_delete.html', {
@@ -387,7 +385,7 @@ def user_add(request):
     form = UserCreateForm(request.POST or None)
     if form.is_valid():
         user = form.save()
-        _audit(request, AuditLog.Action.CREATE, 'user', user.pk, f'Created user {user.username}')
+        _audit(request, AuditLog.Action.CREATE, 'user', user.pk, audit.created(user))
         messages.success(request, f'User "{user.username}" created.')
         return redirect('dns_manager:manage_user_list')
     return render(request, 'manage/user_form.html', {'form': form, 'title': 'Add User', 'is_create': True})
@@ -398,10 +396,12 @@ def user_edit(request, pk):
     user = get_object_or_404(User, pk=pk)
     social_auths = list(user.social_auth.all())
     is_sso = bool(social_auths)
+    before = audit.snapshot(user)
     form = UserEditForm(request.POST or None, instance=user, sso=is_sso)
     if form.is_valid():
         form.save()
-        _audit(request, AuditLog.Action.UPDATE, 'user', user.pk, f'Updated user {user.username}')
+        _audit(request, AuditLog.Action.UPDATE, 'user', user.pk,
+               audit.updated(user, audit.diff(user, before)))
         messages.success(request, f'User "{user.username}" updated.')
         return redirect('dns_manager:manage_user_list')
     return render(request, 'manage/user_form.html', {

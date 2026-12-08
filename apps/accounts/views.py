@@ -77,10 +77,9 @@ def expiry_choices(user=None):
 
 
 def _audit(request, action, token_or_pk, detail):
-    AuditLog.objects.create(
-        user=request.user, action=action, entity_type='api_token',
-        entity_id=getattr(token_or_pk, 'pk', token_or_pk), detail=detail,
-    )
+    from apps.dns_manager import audit
+    audit.write(action, 'api_token', getattr(token_or_pk, 'pk', token_or_pk), detail,
+                request=request)
 
 
 @login_required

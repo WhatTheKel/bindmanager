@@ -152,6 +152,34 @@ LOGGING = {
     },
 }
 
+# Audit trail to syslog. Every audit log entry is also written as one line to
+# the container log (logger 'bindmanager.audit'); with AUDIT_SYSLOG_ADDRESS
+# set it is sent to that syslog server too (RFC 5424). See docs/REFERENCE.md.
+AUDIT_SYSLOG_ADDRESS  = config('AUDIT_SYSLOG_ADDRESS',  default='')     # host or host:port (514)
+AUDIT_SYSLOG_PROTOCOL = config('AUDIT_SYSLOG_PROTOCOL', default='udp')  # udp or tcp
+AUDIT_SYSLOG_FACILITY = config('AUDIT_SYSLOG_FACILITY', default='local0')
+AUDIT_SYSLOG_HOSTNAME = config('AUDIT_SYSLOG_HOSTNAME', default='')     # default: container hostname
+AUDIT_LOG_FORMAT      = config('AUDIT_LOG_FORMAT',      default='kv')   # kv or json
+
+LOGGING['formatters']['audit'] = {'format': '{message}', 'style': '{'}
+LOGGING['handlers']['audit_console'] = {
+    'class': 'logging.StreamHandler',
+    'formatter': 'verbose',
+}
+LOGGING['loggers']['bindmanager.audit'] = {
+    'handlers': ['audit_console'], 'level': 'INFO', 'propagate': False,
+}
+if AUDIT_SYSLOG_ADDRESS:
+    LOGGING['handlers']['audit_syslog'] = {
+        '()': 'apps.dns_manager.syslog.AuditSyslogHandler',
+        'address':  AUDIT_SYSLOG_ADDRESS,
+        'protocol': AUDIT_SYSLOG_PROTOCOL,
+        'facility': AUDIT_SYSLOG_FACILITY,
+        'hostname': AUDIT_SYSLOG_HOSTNAME,
+        'formatter': 'audit',
+    }
+    LOGGING['loggers']['bindmanager.audit']['handlers'].append('audit_syslog')
+
 # Celery
 # Shared by all gunicorn workers: login lockout counters and API rate limits
 # must be counted in one place, not per worker process.

@@ -350,6 +350,9 @@ class AuditLog(models.Model):
     entity_type = models.CharField(max_length=50)
     entity_id = models.PositiveIntegerField(null=True)
     detail = models.TextField(blank=True)
+    # The client the action came from (as seen by our own proxy); empty for
+    # system actions such as zone syncs.
+    ip_address = models.GenericIPAddressField('IP address', null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

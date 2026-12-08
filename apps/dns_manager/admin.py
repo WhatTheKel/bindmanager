@@ -1,5 +1,6 @@
 from django.contrib import admin
 from .models import NameServer, Zone, Record, AuditLog
+from . import audit
 
 
 @admin.register(NameServer)
@@ -13,6 +14,9 @@ class NameServerAdmin(admin.ModelAdmin):
     def regenerate_api_key(self, request, queryset):
         for ns in queryset:
             ns.regenerate_api_key()
+            audit.write(AuditLog.Action.UPDATE, 'nameserver', ns.pk,
+                        f'[admin] Regenerated the API key for nameserver {ns.name}',
+                        request=request)
 
 
 class RecordInline(admin.TabularInline):
@@ -32,6 +36,9 @@ class ZoneAdmin(admin.ModelAdmin):
     @admin.action(description='Mark selected zones as dirty (queue for sync)')
     def mark_dirty(self, request, queryset):
         queryset.update(is_dirty=True)
+        for pk, name in queryset.values_list('pk', 'name'):
+            audit.write(AuditLog.Action.UPDATE, 'zone', pk,
+                        f'[admin] Marked zone {name} for re-sync', request=request)
 
 
 @admin.register(Record)
@@ -43,9 +50,10 @@ class RecordAdmin(admin.ModelAdmin):
 
 @admin.register(AuditLog)
 class AuditLogAdmin(admin.ModelAdmin):
-    list_display = ('created_at', 'user', 'action', 'entity_type', 'entity_id')
+    list_display = ('created_at', 'user', 'ip_address', 'action', 'entity_type', 'entity_id')
     list_filter = ('action', 'entity_type')
-    readonly_fields = ('created_at', 'user', 'action', 'entity_type', 'entity_id', 'detail')
+    readonly_fields = ('created_at', 'user', 'ip_address', 'action', 'entity_type',
+                       'entity_id', 'detail')
 
     def has_add_permission(self, request):
         return False

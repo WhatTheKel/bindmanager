@@ -25,6 +25,11 @@ def superuser_is_staff(sender, instance, **kwargs):
 _get_ip = client_ip
 
 
+def _ip_or_none(ip):
+    from apps.dns_manager.audit import _valid_ip
+    return _valid_ip(ip)
+
+
 @receiver(user_logged_in)
 def on_login(sender, request, user, **kwargs):
     ip = _get_ip(request)
@@ -34,6 +39,7 @@ def on_login(sender, request, user, **kwargs):
         entity_type='user',
         entity_id=user.pk,
         detail=f'Login: {user.username} from {ip}',
+        ip_address=_ip_or_none(ip),
     )
 
 
@@ -48,6 +54,7 @@ def on_logout(sender, request, user, **kwargs):
         entity_type='user',
         entity_id=user.pk,
         detail=f'Logout: {user.username} from {ip}',
+        ip_address=_ip_or_none(ip),
     )
 
 
@@ -62,4 +69,5 @@ def on_login_failed(sender, credentials, request=None, **kwargs):
         entity_type='user',
         entity_id=None,
         detail=f'Failed login for "{username}" from {ip}',
+        ip_address=_ip_or_none(ip),
     )

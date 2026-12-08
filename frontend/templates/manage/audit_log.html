@@ -29,6 +29,7 @@
           <th>Entity</th>
           <th>ID</th>
           <th>User</th>
+          <th>IP</th>
           <th>Detail</th>
         </tr>
       </thead>
@@ -50,6 +51,7 @@
           <td class="monospace">{{ log.entity_type }}</td>
           <td class="monospace">{{ log.entity_id|default:"—" }}</td>
           <td>{{ log.user.username|default:"system" }}</td>
+          <td class="monospace" style="font-size:.78rem;white-space:nowrap">{{ log.ip_address|default:"—" }}</td>
           <td style="color:var(--text-muted);font-size:.82rem;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ log.detail }}">{{ log.detail }}</td>
         </tr>
         {% endfor %}
