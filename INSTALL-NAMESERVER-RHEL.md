@@ -343,7 +343,7 @@ Then add records:
 
 You do **not** add an NS record yourself — BindManager generates
 `@ IN NS ns1.example.com.` from the zone's assigned nameservers (unless
-the zone's *Use the zone's own NS records* setting is on; see README,
+the zone's *Use the zone's own NS records* setting is on; see docs/REFERENCE.md,
 *DNS Zone Sync*).
 
 > **Common mistake:** creating `ns1` as an **NS** record with the IP as its

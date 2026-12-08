@@ -876,7 +876,7 @@
 <script>
 /* Copy-to-clipboard for code blocks.
    navigator.clipboard requires a secure context (HTTPS, or localhost/
-   127.0.0.1) — this app runs plain HTTP by default (see README "Security"),
+   127.0.0.1) — this app runs plain HTTP by default (see docs/REFERENCE.md, "Security"),
    so on any real deployment host that API is simply undefined. Fall back
    to the older execCommand('copy') path, which still works over HTTP. */
 function copyCode(btn) {

@@ -318,7 +318,7 @@ systemctl enable --now bindmanager-agent.timer
 
    Don't add an NS record — the app generates it from the assigned
    nameserver. (Unless the zone's *Use the zone's own NS records* setting
-   is on: see README, *DNS Zone Sync*.)
+   is on: see docs/REFERENCE.md, *DNS Zone Sync*.)
 3. Wait ~3 minutes (sync 1 min + agent 2 min), or push it through now:
    ```bash
    systemctl start bindmanager-agent.service

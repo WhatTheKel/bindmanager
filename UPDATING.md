@@ -123,7 +123,7 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > **0.2.14 — per-zone SOA primary, SOA contact and own NS records.** One
 > migration (0008) adds three zone settings, all blank or off, so every
 > zone renders exactly as before: take the backup in 0.3. No agent update
-> and no `.env` changes. See README, *DNS Zone Sync*, for what they do.
+> and no `.env` changes. See docs/REFERENCE.md, *DNS Zone Sync*, for what they do.
 
 > **0.2.16 — agent `--stage`; port 444 no longer published.** Agent 0.2.16
 > adds `--stage`, for preparing a nameserver that still serves its zones
