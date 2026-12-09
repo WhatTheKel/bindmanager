@@ -104,3 +104,9 @@ Django 5.2 · Django REST Framework · Celery + Redis · BIND 9 · Docker
 
 Current version: see [`VERSION`](VERSION) or the
 [releases / tags](../../tags).
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). You can use, change and
+share it freely, including commercially. Keep the copyright and license
+notice, and note any files you change.
