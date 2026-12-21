@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BindManager: web UI and REST API for BIND DNS</title>
+<meta name="description" content="BindManager lets your team manage BIND DNS zones and records from a web browser. Every change is checked with named-checkzone, pushed to all your nameservers by agents, and written to an audit log. Self-hosted, open source.">
+<link rel="canonical" href="https://whatthekel.github.io/bindmanager/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#2563eb">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="BindManager">
+<meta property="og:title" content="BindManager: web UI and REST API for BIND DNS">
+<meta property="og:description" content="Manage BIND zones and records from a browser. Every change is checked, pushed to all your nameservers and logged.">
+<meta property="og:url" content="https://whatthekel.github.io/bindmanager/">
+<meta property="og:image" content="https://whatthekel.github.io/bindmanager/screenshots/dashboard.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "BindManager",
+  "description": "Self-hosted web UI and REST API for managing BIND DNS zones, with nameserver agents, validation before publishing and an audit log.",
+  "applicationCategory": "NetworkingApplication",
+  "operatingSystem": "Linux",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "url": "https://whatthekel.github.io/bindmanager/",
+  "codeRepository": "https://github.com/WhatTheKel/bindmanager",
+  "image": "https://whatthekel.github.io/bindmanager/screenshots/dashboard.png",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-GithubLogo" viewBox="0 0 256 256"><path d="M208.31,75.68A59.78,59.78,0,0,0,202.93,28,8,8,0,0,0,196,24a59.75,59.75,0,0,0-48,24H124A59.75,59.75,0,0,0,76,24a8,8,0,0,0-6.93,4,59.78,59.78,0,0,0-5.38,47.68A58.14,58.14,0,0,0,56,104v8a56.06,56.06,0,0,0,48.44,55.47A39.8,39.8,0,0,0,96,192v8H72a24,24,0,0,1-24-24A40,40,0,0,0,8,136a8,8,0,0,0,0,16,24,24,0,0,1,24,24,40,40,0,0,0,40,40H96v16a8,8,0,0,0,16,0V192a24,24,0,0,1,48,0v40a8,8,0,0,0,16,0V192a39.8,39.8,0,0,0-8.44-24.53A56.06,56.06,0,0,0,216,112v-8A58.14,58.14,0,0,0,208.31,75.68ZM200,112a40,40,0,0,1-40,40H112a40,40,0,0,1-40-40v-8a41.74,41.74,0,0,1,6.9-22.48A8,8,0,0,0,80,73.83a43.81,43.81,0,0,1,.79-33.58,43.88,43.88,0,0,1,32.32,20.06A8,8,0,0,0,119.82,64h32.35a8,8,0,0,0,6.74-3.69,43.87,43.87,0,0,1,32.32-20.06A43.81,43.81,0,0,1,192,73.83a8.09,8.09,0,0,0,1,7.65A41.72,41.72,0,0,1,200,104Z"/></symbol><symbol id="i-ArrowRight" viewBox="0 0 256 256"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></symbol><symbol id="i-ShieldCheck" viewBox="0 0 256 256"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm0,72c0,37.07-13.66,67.16-40.6,89.42A129.3,129.3,0,0,1,128,223.62a128.25,128.25,0,0,1-38.92-21.81C61.82,179.51,48,149.3,48,112l0-56,160,0ZM82.34,141.66a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32l-56,56a8,8,0,0,1-11.32,0Z"/></symbol><symbol id="i-HardDrives" viewBox="0 0 256 256"><path d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"/></symbol><symbol id="i-ClockCounterClockwise" viewBox="0 0 256 256"><path d="M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z"/></symbol><symbol id="i-Users" viewBox="0 0 256 256"><path d="M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z"/></symbol><symbol id="i-Globe" viewBox="0 0 256 256"><path d="M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm88,104a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48ZM40,128a87.61,87.61,0,0,1,3.33-24H81.84a157.44,157.44,0,0,0,0,48H43.33A87.61,87.61,0,0,1,40,128ZM154,88H102a115.11,115.11,0,0,1,26-45A115.27,115.27,0,0,1,154,88Zm52.33,0H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM107.59,42.4A135.28,135.28,0,0,0,85.29,88H49.63A88.29,88.29,0,0,1,107.59,42.4ZM49.63,168H85.29a135.28,135.28,0,0,0,22.3,45.6A88.29,88.29,0,0,1,49.63,168Zm98.78,45.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z"/></symbol><symbol id="i-Code" viewBox="0 0 256 256"><path d="M69.12,94.15,28.5,128l40.62,33.85a8,8,0,1,1-10.24,12.29l-48-40a8,8,0,0,1,0-12.29l48-40a8,8,0,0,1,10.24,12.3Zm176,27.7-48-40a8,8,0,1,0-10.24,12.3L227.5,128l-40.62,33.85a8,8,0,1,0,10.24,12.29l48-40a8,8,0,0,0,0-12.29ZM162.73,32.48a8,8,0,0,0-10.25,4.79l-64,176a8,8,0,0,0,4.79,10.26A8.14,8.14,0,0,0,96,224a8,8,0,0,0,7.52-5.27l64-176A8,8,0,0,0,162.73,32.48Z"/></symbol><symbol id="i-Lock" viewBox="0 0 256 256"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z"/></symbol><symbol id="i-Palette" viewBox="0 0 256 256"><path d="M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z"/></symbol><symbol id="i-ArrowsLeftRight" viewBox="0 0 256 256"><path d="M213.66,181.66l-32,32a8,8,0,0,1-11.32-11.32L188.69,184H48a8,8,0,0,1,0-16H188.69l-18.35-18.34a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,213.66,181.66Zm-139.32-64a8,8,0,0,0,11.32-11.32L67.31,88H208a8,8,0,0,0,0-16H67.31L85.66,53.66A8,8,0,0,0,74.34,42.34l-32,32a8,8,0,0,0,0,11.32Z"/></symbol><symbol id="i-ListChecks" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z"/></symbol><symbol id="i-Copy" viewBox="0 0 256 256"><path d="M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z"/></symbol><symbol id="i-Check" viewBox="0 0 256 256"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></symbol><symbol id="i-FileText" viewBox="0 0 256 256"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"/></symbol><symbol id="i-Terminal" viewBox="0 0 256 256"><path d="M117.31,134l-72,64a8,8,0,1,1-10.63-12L100,128,34.69,70A8,8,0,1,1,45.32,58l72,64a8,8,0,0,1,0,12ZM216,184H120a8,8,0,0,0,0,16h96a8,8,0,0,0,0-16Z"/></symbol><symbol id="i-Database" viewBox="0 0 256 256"><path d="M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z"/></symbol><symbol id="i-Vault" viewBox="0 0 256 256"><path d="M216,40H40A16,16,0,0,0,24,56V192a16,16,0,0,0,16,16H56v16a8,8,0,0,0,16,0V208H184v16a8,8,0,0,0,16,0V208h16a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,152H40V56H216v64H199.32a48,48,0,1,0,0,16H216v56Zm-50.16-72a16,16,0,1,0,0,16H183a32,32,0,1,1,0-16Z"/></symbol></svg>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">BindManager</a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/WhatTheKel/bindmanager/blob/main/docs/REFERENCE.md">Docs</a>
+    </nav>
+    <a class="btn btn-ghost btn-sm" href="https://github.com/WhatTheKel/bindmanager"><svg class="icon"><use href="#i-GithubLogo"/></svg>GitHub</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-text">
+        <p class="eyebrow rise">Open-source DNS management for BIND</p>
+        <h1 class="rise d1">Manage BIND DNS from a browser, not zone files.</h1>
+        <p class="lede rise d2">One place for your team to change DNS. Every change is checked, pushed to all your nameservers and logged.</p>
+        <div class="cta rise d3">
+          <a class="btn btn-primary" href="#install">Install<svg class="icon"><use href="#i-ArrowRight"/></svg></a>
+          <a class="btn btn-ghost" href="https://github.com/WhatTheKel/bindmanager"><svg class="icon"><use href="#i-GithubLogo"/></svg>View on GitHub</a>
+        </div>
+      </div>
+      <div class="hero-art rise d2">
+        <picture class="shot">
+          <source media="(prefers-color-scheme: dark)" srcset="screenshots/zone.png">
+          <img src="screenshots/dashboard.png" width="1440" height="900" alt="BindManager dashboard: zones, records, nameservers, zones waiting to sync and recent activity">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="features">
+    <div class="wrap">
+      <h2 class="reveal">No more hand-edited zone files</h2>
+      <p class="sub reveal">Add a record in a form. BindManager writes the zone file, bumps the serial and reloads BIND on every nameserver for you.</p>
+      <div class="bento">
+        <article class="tile span-4 reveal">
+          <div class="copy">
+            <h3>Every record in one place</h3>
+            <p>Forward and reverse zones with A, AAAA, CNAME, MX, TXT, NS, PTR, SRV and CAA records. Search and filter.</p>
+          </div>
+          <div class="crop"><img style="--w:150%;--x:25%;--y:20%" src="screenshots/zone.png" alt="Records of the zone example.com in dark mode, synced to three nameservers" loading="lazy"></div>
+        </article>
+        <article class="tile accent span-2 reveal">
+          <div class="copy">
+            <svg class="icon lead"><use href="#i-ShieldCheck"/></svg>
+            <h3>Mistakes never go live</h3>
+            <p>Names, values, CNAME conflicts and duplicates are checked, then the zone is tested with BIND's own named-checkzone. A broken change never reaches your nameservers, which keep serving the last good version.</p>
+          </div>
+        </article>
+        <article class="tile span-3 reveal">
+          <div class="copy">
+            <h3>All nameservers in step</h3>
+            <p>See each server's last check-in, agent version and the serial it is serving.</p>
+          </div>
+          <div class="crop"><img style="--w:170%;--x:25%;--y:13%" src="screenshots/nameservers.png" alt="Three nameservers, all active, with their agent version and zone count" loading="lazy"></div>
+        </article>
+        <article class="tile span-3 reveal">
+          <div class="copy">
+            <h3>Zones at a glance</h3>
+            <p>Which zones are synced, which are waiting, and how many records each holds.</p>
+          </div>
+          <div class="crop"><img style="--w:170%;--x:25%;--y:13%" src="screenshots/zones.png" alt="List of forward and reverse zones with their sync status" loading="lazy"></div>
+        </article>
+        <article class="tile soft span-3 reveal">
+          <div class="copy">
+            <svg class="icon lead"><use href="#i-ClockCounterClockwise"/></svg>
+            <h3>Know who changed what</h3>
+            <p>Every edit with its old and new values, every sync and every sign-in goes to the audit log, with user, IP and time. Send it to syslog or your SIEM too.</p>
+          </div>
+        </article>
+        <article class="tile soft span-3 reveal">
+          <div class="copy">
+            <svg class="icon lead"><use href="#i-ArrowsLeftRight"/></svg>
+            <h3>Reverse DNS made easy</h3>
+            <p>Create a reverse zone from a subnet such as 192.0.2.0/24, and keep PTR records in step with A and AAAA records in one click.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="block band" id="how">
+    <div class="wrap stack">
+      <h2 class="reveal">How it works</h2>
+      <ol class="flow">
+        <li class="reveal">
+          <div class="badge"><svg class="icon"><use href="#i-Users"/></svg></div>
+          <h3>You make a change</h3>
+          <p>In the web UI or through the REST API.</p>
+        </li>
+        <li class="reveal">
+          <div class="badge"><svg class="icon"><use href="#i-ListChecks"/></svg></div>
+          <h3>BindManager checks it</h3>
+          <p>It validates the change, builds the zone file and tests it with BIND.</p>
+        </li>
+        <li class="reveal">
+          <div class="badge"><svg class="icon"><use href="#i-HardDrives"/></svg></div>
+          <h3>Agents publish it</h3>
+          <p>The agent on each nameserver picks up the new version within a couple of minutes and reloads BIND. If anything fails, the old version stays live.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <h2 class="reveal">Safe to hand to your team</h2>
+      <p class="sub reveal">Give everyone the access they need and nothing more, and plug it into the tools you already use.</p>
+      <div class="groups">
+        <div class="group reveal">
+          <h3>Access</h3>
+          <ul>
+            <li><svg class="icon"><use href="#i-Users"/></svg><div><strong>Roles</strong><span>Read-only users, staff who make changes, and admins who manage users.</span></div></li>
+            <li><svg class="icon"><use href="#i-Lock"/></svg><div><strong>Single sign-on</strong><span>Local accounts, or sign in through Okta or Authentik.</span></div></li>
+          </ul>
+        </div>
+        <div class="group reveal">
+          <h3>Automate</h3>
+          <ul>
+            <li><svg class="icon"><use href="#i-Code"/></svg><div><strong>REST API</strong><span>Zones, records, nameservers and the audit log, with personal API tokens.</span></div></li>
+            <li><svg class="icon"><use href="#i-ShieldCheck"/></svg><div><strong>Let's Encrypt</strong><span>Issue certificates, wildcards included, for any zone you manage.</span></div></li>
+          </ul>
+        </div>
+        <div class="group reveal">
+          <h3>Make it yours</h3>
+          <ul>
+            <li><svg class="icon"><use href="#i-Palette"/></svg><div><strong>Your brand</strong><span>Your own logo, favicon and app name, without rebuilding.</span></div></li>
+            <li><svg class="icon"><use href="#i-Globe"/></svg><div><strong>Light and dark</strong><span>Both themes, switched with one click.</span></div></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="install">
+    <div class="wrap devices">
+      <div class="reveal">
+        <h2>Get started</h2>
+        <p class="sub">Each guide takes you from a fresh server to a working setup with a test zone.</p>
+        <ul class="reqs">
+          <li><svg class="icon"><use href="#i-Terminal"/></svg><span>A Linux server with Docker for the app</span></li>
+          <li><svg class="icon"><use href="#i-Database"/></svg><span>MySQL 8, MariaDB 10.11 or PostgreSQL 16</span></li>
+          <li><svg class="icon"><use href="#i-HardDrives"/></svg><span>One or more BIND 9 nameservers. The first can be the same server.</span></li>
+        </ul>
+      </div>
+      <div class="guides reveal">
+        <a class="guide" href="https://github.com/WhatTheKel/bindmanager/blob/main/INSTALL-RHEL.md"><div><strong>RHEL 8, 9 or 10</strong><span>Install guide for Red Hat Enterprise Linux and compatible systems</span></div><svg class="icon"><use href="#i-ArrowRight"/></svg></a>
+        <a class="guide" href="https://github.com/WhatTheKel/bindmanager/blob/main/INSTALL-DEBIAN.md"><div><strong>Debian or Ubuntu</strong><span>Install guide for Debian-based systems</span></div><svg class="icon"><use href="#i-ArrowRight"/></svg></a>
+        <a class="guide" href="https://github.com/WhatTheKel/bindmanager/blob/main/docker/bind9-node/README.md"><div><strong>A nameserver in Docker</strong><span>BIND and the agent together, for adding nameservers later</span></div><svg class="icon"><use href="#i-ArrowRight"/></svg></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">BindManager</a>
+      <nav aria-label="Project" style="margin-top:20px">
+        <a href="https://github.com/WhatTheKel/bindmanager">GitHub</a>
+        <a href="https://github.com/WhatTheKel/bindmanager/blob/main/docs/REFERENCE.md">Documentation</a>
+        <a href="https://github.com/WhatTheKel/bindmanager/blob/main/UPDATING.md">Upgrading</a>
+        <a href="https://github.com/WhatTheKel/bindmanager/tags">Releases</a>
+      </nav>
+      <p class="fineprint">Open source under the Apache License 2.0.</p>
+    </div>
+    <a class="also" href="https://whatthekel.github.io/confvault/">
+      <svg class="icon" style="width:28px;height:28px;color:var(--accent)"><use href="#i-Vault"/></svg>
+      <div><small>Also by WhatTheKel</small><strong>Confvault</strong>, network config backups</div>
+    </a>
+  </div>
+</footer>
+
+<script>
+if ('IntersectionObserver' in window) {
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
+} else {
+  document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
+}
+</script>
+</body>
+</html>

@@ -2,6 +2,8 @@
 
 **Manage your BIND DNS from a web browser instead of editing zone files by hand.**
 
+Website: <https://whatthekel.github.io/bindmanager/>
+
 BindManager gives your team one place to add, change and review DNS
 records. It checks every change before it goes out, pushes it to all your
 nameservers automatically, and keeps a record of who changed what.

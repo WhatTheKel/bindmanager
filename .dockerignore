@@ -12,3 +12,4 @@ staticfiles/
 bind_zones/
 node_modules/
 .DS_Store
+site/
