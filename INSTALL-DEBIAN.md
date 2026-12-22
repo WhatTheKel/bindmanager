@@ -196,6 +196,10 @@ DB_HOST=host.docker.internal
 DB_PASSWORD=<a real password — also update it in MariaDB: ALTER USER 'bindmanager'@'%' IDENTIFIED BY '...'>
 ```
 
+If you later put HTTPS in front, change `CSRF_TRUSTED_ORIGINS` to the
+`https://` address. The app then sends its sign-in cookies over HTTPS only, so
+signing in at `http://…:81` stops working.
+
 No `REDIS_URL`: the stack's own `redis` service is used.
 
 Optional: to send the audit log to a syslog server or Graylog, uncomment the

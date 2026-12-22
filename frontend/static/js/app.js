@@ -125,6 +125,13 @@
       });
     });
 
+    /* ── Invalid field in a closed section: open it, or the browser
+       blocks the save without showing why ─────────────────── */
+    document.addEventListener('invalid', function (e) {
+      var section = e.target.closest('details');
+      if (section) section.open = true;
+    }, true);
+
     /* ── Form submit: disable button to prevent double-click ── */
     $$('form:not(#delete-modal-form)').forEach(function (form) {
       form.addEventListener('submit', function () {

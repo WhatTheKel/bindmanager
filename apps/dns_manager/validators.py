@@ -55,6 +55,9 @@ def validate_record_value(record_type: str, value: str) -> None:
             ipaddress.IPv6Address(value)
         except ValueError:
             raise ValidationError(f'"{value}" is not a valid IPv6 address.')
+        if '%' in value:    # Python accepts an interface (fe80::1%eth0), BIND doesn't
+            raise ValidationError(
+                f'"{value}" names a network interface; leave out the "%" and what follows.')
 
     elif record_type in _HOSTNAME_TYPES and _is_ip(value.rstrip('.')):
         raise ValidationError(

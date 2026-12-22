@@ -93,7 +93,7 @@ def _audit(request, action, token_or_pk, detail):
 def api_tokens(request):
     """List, create and revoke the current user's personal API tokens."""
     if request.method == 'POST':
-        name = (request.POST.get('name') or '').strip()[:100]
+        name = (request.POST.get('name') or '').replace('\x00', '').strip()[:100]
         allowed = dict(expiry_choices(request.user))
         try:
             days = int(request.POST.get('days', ''))

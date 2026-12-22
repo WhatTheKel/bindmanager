@@ -159,7 +159,9 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > session and CSRF cookies are now sent over HTTPS only, and signing in over
 > plain HTTP (e.g. directly on port 81) stops working. Set
 > `SECURE_COOKIES=False` in `.env` if you still need that.
-> `GET /api/v1/audit/` now needs a staff account. No agent update.
+> `GET /api/v1/audit/` now needs a staff account. AAAA values with an
+> interface (`fe80::1%eth0`) are refused, because BIND rejects the whole zone
+> over them. No agent update.
 
 ### 1.3 Rebuild and restart
 

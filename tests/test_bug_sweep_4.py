@@ -198,6 +198,35 @@ class TestNullTarget:
         assert api.post('/api/v1/records/', {**body, 'name': 'sub'}, format='json').status_code == 201
 
 
+# ── Found on the second look ─────────────────────────────────────
+
+class TestIPv6WithInterface:
+    @pytest.mark.parametrize('sync_ptr', [True, False])
+    def test_refused(self, api, zone, sync_ptr):
+        # named-checkzone rejects it, which stopped the whole zone
+        r = api.post('/api/v1/records/', {'zone': zone.pk, 'name': 'f', 'record_type': 'AAAA',
+                                          'value': 'fe80::1%eth0', 'sync_ptr': sync_ptr}, format='json')
+        assert r.status_code == 400 and 'interface' in str(r.json()['value'])
+
+
+class TestNullBytes:
+    @pytest.mark.parametrize('path', [
+        '/?q=%00', '/manage/zones/?q=a%00b', '/manage/users/?q=%00', '/api/v1/audit/?action=%00',
+        '/api/v1/records/?record_type=%00', '/api/v1/agent/zones/%00/',
+    ])
+    def test_in_the_url_is_400(self, client, admin_user, path):
+        client.force_login(admin_user)
+        assert client.get(path).status_code == 400
+
+    def test_escaped_percent_is_fine(self, staff):
+        assert staff.get('/?q=%2500').status_code == 200
+
+    def test_in_a_token_name(self, client, regular_user):
+        client.force_login(regular_user)
+        client.post('/account/api-tokens/', {'name': 'a\x00b', 'days': 7})
+        assert regular_user.api_tokens.get().name == 'ab'
+
+
 # ── Landing page and pop-ups ─────────────────────────────────────
 
 class TestNonStaffLandingPage:
