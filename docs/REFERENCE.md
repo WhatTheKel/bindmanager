@@ -9,7 +9,7 @@ then the install guide for your OS.
 [Docker Services](#docker-services) · [DNS Zone Sync](#dns-zone-sync) ·
 [Let's Encrypt](#lets-encrypt-dns-01-for-managed-zones) · [REST API](#rest-api) ·
 [Running Tests](#running-tests) · [Security](#security) ·
-[Audit Log & Syslog](#audit-log--syslog) ·
+[Audit Log & Syslog](#audit-log--syslog) · [Monitoring](#monitoring) ·
 [White-Label Branding](#white-label-branding) · [SSO](#sso-optional) ·
 [Updating](#updating) · [Common Commands](#common-commands) ·
 [Networking Notes](#networking-notes)
@@ -247,7 +247,8 @@ bindmanager/
 │       │   ├── 0008_zone_soa_overrides_ns_from_records.py  # per-zone SOA primary/contact; zone's own NS records
 │       │   ├── 0009_auditlog_ip_address.py         # client IP on audit log entries
 │       │   ├── 0010_retiredserial.py               # last serial of deleted/renamed zones, so a recreated zone never reuses one
-│       │   └── 0011_auditlog_username.py            # user's name on each audit entry
+│       │   ├── 0011_auditlog_username.py            # user's name on each audit entry
+│       │   └── 0012_published_name_agent_alerted.py  # name a renamed zone is still published under; alert sent for a silent agent
 │       ├── models.py           # Zone, Record, NameServer, AuditLog, RetiredSerial
 │       ├── tasks.py            # Celery: sync_dirty_zones dispatcher (+ central cleanup) + per-zone sync_zone task
 │       ├── templatetags/
@@ -315,6 +316,7 @@ bindmanager/
 │   ├── test_bug_sweep_2.py     # One-line values, inactive nameservers kept on zone edit, sync_zones publishes, TTL 0, no password-reset pages (15 tests)
 │   ├── test_bug_sweep_3.py     # Agent reload retry, zone save vs sync, /admin/ bulk delete + lockout, serial reuse, blocking input, record paging (40 tests)
 │   ├── test_bug_sweep_4.py     # Secure cookies, audit API access, usernames on audit entries, form errors, API 400s, null MX/SRV, null bytes, landing page (48 tests)
+│   ├── test_bug_sweep_5.py     # Zone rename/delete, Docker nameservers, /healthz/, silent-agent alerts, certbot hook, DEBUG (33 tests)
 │   ├── test_generator.py       # Zone engine: _bump_serial, _quote_txt, build_zone, file layout (33 tests)
 │   ├── test_login_lockout.py   # Real client IP despite fake X-Forwarded-For; lockout before password; /api/token/ shares it (15 tests)
 │   ├── test_models.py          # Zone, Record, AuditLog, NameServer (12 tests)
@@ -380,6 +382,10 @@ Any change that affects a zone file sets `is_dirty = True` (shown as *Pending Sy
 6. Clears the dirty flag (unless the zone was edited while it ran — then it syncs again next round) and writes an audit log entry
 
 If a sync fails, the zone stays *Pending Sync* and is retried on every scheduled run; the audit log records the failure (with `named-checkzone`'s reason) once, not on every retry. **Meanwhile the nameservers keep serving the last published version** — a pending or broken edit never reaches them and never removes the zone from them. Each run also removes the central files of deleted or renamed zones.
+
+**Renaming a zone:** the nameservers keep serving the last published version under the **old** name until the new name has synced; the next agent run then swaps them. If the renamed zone can't sync, the old name stays up.
+
+**Deleting a zone** (Manage or the API) also deletes the PTR records of its hosts: those at the address of one of its `A`/`AAAA` records that point exactly at that record's name. A PTR is kept if another zone still gives the name that address. Deletes in `/admin/` leave PTR records alone.
 
 **Serials** are `YYYYMMDDnn` and only go up. Agents fetch a zone when its serial changes, so the last serial of a deleted or renamed zone is kept: a zone created again under that name continues after it. The serial, published version and pending flag belong to the sync; they are read-only in `/admin/`, where *Mark selected zones as dirty* queues a re-sync.
 
@@ -457,13 +463,14 @@ The hook script (`docker/certbot/acme_dns_hook.py`):
 2. Matches the domain being validated to a zone by name (most specific zone
    wins if you manage both `example.com` and a subdomain zone).
 3. Creates a `_acme-challenge` TXT record via `/api/v1/records/`.
-4. Polls DNS until the record actually resolves before letting certbot
-   proceed — this covers the gap between the record existing in the database
+4. Asks the zone's own nameservers until every one that replies has the
+   record, before letting certbot proceed — this covers the gap between the record existing in the database
    and the next `sync_dirty_zones` run actually writing the zone file and
-   `rndc reload`-ing it (see [DNS Zone Sync](#dns-zone-sync)). By default it
-   queries the system resolver; set `ACME_DNS_NAMESERVER` to query your
-   authoritative nameserver directly instead.
-5. On cleanup, deletes the TXT record it created.
+   `rndc reload`-ing it (see [DNS Zone Sync](#dns-zone-sync)). It waits
+   up to 10 minutes (`ACME_DNS_PROPAGATION_TIMEOUT`, in seconds) and usually
+   needs 1–3. Set `ACME_DNS_NAMESERVER` to ask only one server, e.g. if the
+   container can't reach the public ones.
+5. On cleanup, or if the wait times out, deletes the TXT record it created.
 
 Certs land in `./certbot/conf/live/<domain>/`. Renewal isn't automated by
 this service (`docker compose run` is a one-shot job) — either re-run the
@@ -544,7 +551,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (635 total)
+# All tests (668 total)
 pytest
 
 # One module
@@ -580,6 +587,7 @@ The following controls are active out of the box:
 
 With HTTPS:
 - **Secure cookies** (`SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`) turn on by themselves when every `CSRF_TRUSTED_ORIGINS` entry is `https://`. Signing in over plain HTTP then no longer works; `SECURE_COOKIES=True` or `False` in `.env` overrides it.
+- **Debug pages** are always off with `DJANGO_SETTINGS_MODULE=config.settings.production`. Otherwise `DJANGO_DEBUG` decides (default off): never turn it on where others can reach the app, because error pages then show settings and code.
 - **HSTS** is off unless you set `DJANGO_SETTINGS_MODULE=config.settings.production` in `.env`: one year, with subdomains and preload. Browsers remember it, so turn it on only once HTTPS works for good.
 
 Known gaps (require additional tooling or infrastructure decisions):
@@ -601,11 +609,11 @@ Every action is written to the audit log (**Manage → Audit Log**,
 | Zones | Created, updated, deleted |
 | Records | Added, updated, deleted, including PTR records changed automatically |
 | Sync | Zone synced (serial), sync failed (BIND's reason) |
-| Nameservers | Added, updated, deleted, API key regenerated |
+| Nameservers | Added, updated, deleted, API key regenerated; *Alert* when its agent stops checking in, and when it is back |
 | Users | Created, updated (including role changes), deleted |
 | API tokens | Created, revoked |
 
-Each entry has the time, action, user (`system` for syncs; the name is kept
+Each entry has the time, action, user (`system` for syncs and alerts; the name is kept
 when the user is deleted), the client IP
 and what was changed. Updates list **old → new** values, for example
 `Updated A "www" in example.com: value: 192.0.2.10 → 192.0.2.20; TTL: zone default → 300`;
@@ -653,6 +661,33 @@ Good to know:
 - A very long detail is cut at 4,000 characters in the log line only.
 - Docker containers send from the host's address; allow it on the syslog
   server's firewall.
+
+---
+
+## Monitoring
+
+Two addresses for a monitoring system (Uptime Kuma, Zabbix, …). They need no
+sign-in and answer `200` when all is well, `503` when not:
+
+| URL | `503` when |
+|---|---|
+| `/healthz/` | the database or Redis can't be reached, or the scheduled sync hasn't run for 5 minutes (`SYNC_STALE_AFTER_MINUTES`) |
+| `/healthz/agents/` | any of those, or an active nameserver's agent hasn't checked in for 10 minutes |
+
+```json
+{"status": "ok", "checks": {"database": "ok", "cache": "ok", "sync": "ok", "agents": "ok"}}
+```
+
+They don't say which nameserver or why; that is under **Manage →
+Nameservers** and in the container log. Use the app's normal host name:
+others are refused with `400`. After a restart, `/healthz/` can report
+`sync` as an error for up to a minute, until the first sync has run.
+
+**Silent agents** are also reported in the audit log: one *Alert* entry when an
+agent hasn't checked in for 10 minutes, and one when it is back. Each is a log
+line too and goes to syslog / Graylog if set up, where you can alert on
+`action=alert`. An agent that has never checked in isn't reported. These alerts
+come from the scheduled sync, so monitor `/healthz/` as well.
 
 ---
 

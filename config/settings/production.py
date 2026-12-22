@@ -5,6 +5,7 @@ from .base import *  # noqa
 
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
+DEBUG = False       # whatever .env says: debug pages show settings and code
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 31536000

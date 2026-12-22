@@ -45,6 +45,8 @@ class NameServer(models.Model):
     # fetch that report answers. Empty for agents before 0.2.13.
     serving = models.JSONField(default=dict, blank=True)
     serving_as_of = models.DateTimeField(null=True, blank=True)
+    # An alert was written that this agent went silent (health.alert_silent_agents)
+    agent_alerted = models.BooleanField(default=False, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -169,6 +171,10 @@ class Zone(models.Model):
     published_content = models.TextField(blank=True, default='')
     published_serial = models.PositiveBigIntegerField(null=True, blank=True)
     published_at = models.DateTimeField(null=True, blank=True)
+    # Set between a rename and the next sync: the old name, which the published
+    # file is for. Nameservers go on serving it under that name until then.
+    published_name = models.CharField(max_length=255, blank=True, default='', db_index=True,
+                                      editable=False)
     # Set while a sync_zone task works on the zone, so overlapping dispatches
     # (beat runs every minute) skip it instead of writing concurrently.
     sync_lock_until = models.DateTimeField(null=True, blank=True)
@@ -192,7 +198,7 @@ class Zone(models.Model):
     # finished, and writing its old serial or published version back would
     # undo that sync and reuse a serial the nameservers already have.
     SYNC_FIELDS = ('serial', 'is_dirty', 'published_content', 'published_serial',
-                   'published_at', 'sync_lock_until')
+                   'published_at', 'published_name', 'sync_lock_until')
 
     def save(self, *args, **kwargs):
         if self._state.adding:
@@ -224,6 +230,15 @@ class Zone(models.Model):
             RetiredSerial.retire(renamed_from, current)
             last = RetiredSerial.last(self.name)
             current.filter(serial__lt=last).update(serial=last)
+            # What's published stays under the name it was published for
+            current.filter(published_serial__isnull=False, published_name='').update(
+                published_name=renamed_from)
+            current.filter(published_name=self.name).update(published_name='')   # renamed back
+
+    @property
+    def published_as(self) -> str:
+        """The name nameservers know the published version by."""
+        return self.published_name or self.name
 
     def own_ns_records(self):
         """The zone's active NS records at the apex (its NS set when
@@ -255,7 +270,7 @@ class Zone(models.Model):
         for ns in self.nameservers.all():
             if not ns.is_active:
                 continue
-            served = ns.serving.get(self.name)
+            served = ns.serving.get(self.published_as)
             if self.published_serial is None or ns.serving_as_of is None:
                 state = 'unknown'
             elif served == self.published_serial:
@@ -417,6 +432,7 @@ class AuditLog(models.Model):
         LOGIN      = 'login',      'Login'
         LOGOUT     = 'logout',     'Logout'
         LOGIN_FAIL = 'login_fail', 'Login Failed'
+        ALERT      = 'alert',      'Alert'
 
     user = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
     # The user's name at the time, kept when the user is renamed or deleted.

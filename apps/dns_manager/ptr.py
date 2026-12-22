@@ -234,6 +234,61 @@ def remove_ptr(old: dict, record_pk=None) -> List[PtrChange]:
     return changes
 
 
+def zone_ptr_targets(zone) -> dict:
+    """{(reverse name, host name): ip} for every A/AAAA record of a zone.
+    Read before deleting it, for remove_zone_ptrs()."""
+    targets = {}
+    for name, value in zone.records.filter(record_type__in=('A', 'AAAA')).values_list('name', 'value'):
+        try:
+            ip = ipaddress.ip_address(value.strip())
+        except ValueError:
+            continue
+        targets[ip.reverse_pointer, record_fqdn(name, zone.name).lower()] = str(ip)
+    return targets
+
+
+def _name_has_ip(fqdn: str, ip: str) -> bool:
+    """Does any zone still give this host name this address?"""
+    from .models import Record
+
+    labels = fqdn.rstrip('.').split('.')
+    for i in range(len(labels) - 1):
+        found = Record.objects.filter(zone__name='.'.join(labels[i:]), record_type__in=('A', 'AAAA'),
+                                      name__iexact='.'.join(labels[:i]) or '@')
+        if any(_same_ip(v, ip) for v in found.values_list('value', flat=True)):
+            return True
+    return False
+
+
+def remove_zone_ptrs(zone_name: str, targets: dict) -> List[PtrChange]:
+    """Delete the PTR records of a zone that was just deleted.
+
+    As for a single record: only a PTR at the address of one of its A/AAAA
+    records, pointing exactly at that record's name, and not if another zone
+    still gives the name that address (e.g. it was merged into its parent).
+    """
+    from django.db.models import Q
+    from .models import Record
+
+    if not targets:
+        return []
+    zone = zone_name.lower().rstrip('.')
+    changes = []
+    ptrs = (Record.objects.select_related('zone').filter(record_type='PTR')
+            .filter(Q(value__iexact=f'{zone}.') | Q(value__iendswith=f'.{zone}.')))
+    for ptr in ptrs:
+        label = f'{ptr.name}.{ptr.zone.name}' if ptr.name not in ('@', '') else ptr.zone.name
+        fqdn = ptr.value.strip().lower()
+        ip = targets.get((label.lower(), fqdn))
+        if ip is None or _name_has_ip(fqdn, ip):
+            continue
+        ptr_pk = ptr.pk
+        ptr.delete()
+        changes.append(PtrChange('delete', f'Removed PTR {label} → {ptr.value} (its zone was deleted).',
+                                 ptr_pk))
+    return changes
+
+
 def _same_ip(value: str, ip: str) -> bool:
     try:
         return str(ipaddress.ip_address(value.strip())) == ip

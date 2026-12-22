@@ -163,6 +163,18 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > interface (`fe80::1%eth0`) are refused, because BIND rejects the whole zone
 > over them. No agent update.
 
+> **0.2.21 — Docker nameservers, zone rename and delete, health check; update
+> the agents too.** One migration (0012): take the backup in 0.3. No `.env`
+> changes needed. After a rename, nameservers keep serving the old name until
+> the new one is published. Deleting a zone also deletes the PTR records of
+> its hosts. `/healthz/` is new, for monitoring, and an agent that stops
+> checking in writes an *Alert* to the audit log; one that is already silent
+> does so within a minute of the update (docs/REFERENCE.md, *Monitoring*).
+> With `config.settings.production`, `DJANGO_DEBUG` is now ignored and debug
+> is always off. Agent 0.2.21 reloads BIND when its zone list was lost.
+> **Docker agent only** (`docker-compose.agent.yml`): the include file moved,
+> so follow *From a version before 0.2.21* in `docker/bind9-agent/README.md`.
+
 ### 1.3 Rebuild and restart
 
 ```bash
@@ -283,7 +295,7 @@ copy the example over your config — it would wipe your API key and paths.
 ```bash
 cd /root/bindmanager
 git pull
-docker compose -f docker-compose.agent.yml up -d --build
+docker compose --env-file .env.agent -f docker-compose.agent.yml up -d --build
 ```
 
 ### 2.3 BIND and agent together in Docker (`docker-compose.node.yml`)
@@ -293,6 +305,10 @@ cd /root/bindmanager
 git pull
 docker compose -f docker-compose.node.yml up -d --build
 ```
+
+For BIND security updates, first run
+`docker compose -f docker-compose.node.yml build --pull --no-cache`; `--build`
+alone reuses the cached packages.
 
 This restarts the container, so this nameserver stops answering for a few
 seconds. With more than one nameserver, update them one at a time.
@@ -356,6 +372,7 @@ Part 1 again.
 | Manage → Nameservers shows an agent as *Stale* | That nameserver's agent stopped checking in: `systemctl status bindmanager-agent.timer` and `journalctl -u bindmanager-agent -n 50` on it |
 | A script gets `401` with `Authorization: Token bmt_…` | The token was revoked, has expired, or its user was deactivated — the response's `detail` says which. Create a new one under user menu → **API tokens** |
 | Nameserver agent logs `not reloaded, will retry next run` | `rndc reload` failed for that zone; the message ends with rndc's reason. The new file is in place and every run tries again (agent 0.2.19+). If it keeps failing, check `rndc status` on that server |
+| The audit log shows *Agent on … has stopped checking in* | As for *Stale* above. A second entry follows when it is back |
 | Nameserver agent logs `401` after an update | The app didn't change keys on update — check `api_key` in `config.ini` still matches the nameserver's key in **Manage > Nameservers** |
 
 ---

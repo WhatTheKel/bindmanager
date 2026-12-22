@@ -29,14 +29,6 @@ beyond one server" section):
 - Want zero Docker involvement in DNS → Option A (bare metal + systemd
   timer) has one less moving part.
 
-## Known problem: the zone list can't be updated
-
-`docker-compose.agent.yml` mounts `named.bindmanager.conf` as a single file.
-The agent replaces that file on every run, which isn't possible on a
-single-file mount, so runs fail with `Device or resource busy` and BIND is
-never reloaded. Until this is fixed, run the agent on the host (Option A)
-instead.
-
 ## How it reaches the host's BIND9
 
 Unlike `docker-compose.node.yml` (where `named` and the agent share a
@@ -50,9 +42,8 @@ agent has to reach a `named` process running outside its container:
 - **`/etc/bind/rndc.key` bind-mounted read-only** — Debian/Ubuntu's `bind9`
   package auto-generates this at install time; the container reuses the
   host's key rather than generating or storing its own.
-- **`zones_dir` and `named_conf_include` bind-mounted** to the same paths
-  the host's `named.conf` already expects (or will, once you add the one
-  `include` line below) — the agent writes zone files directly where the
+- **The zones directory and the include directory bind-mounted** at the same
+  paths as on the host — the agent writes zone files directly where the
   host's `named` reads them.
 
 The image itself only has `bind9utils` (`rndc`, `named-checkzone`,
@@ -66,23 +57,22 @@ On the nameserver host (BIND9 already installed and running):
 1. In BindManager: **Manage > Nameservers**, create (or find) the row for
    this server, copy its **Agent API Key** (shown in full only once, right
    after saving; **Regenerate** on the row makes a new one).
-2. If using the generated config include, add one line to this host's
-   `named.conf` (once):
-   ```
-   include "/etc/bind/named.bindmanager.conf";
-   ```
-   Same as Option A — an empty file is fine at first, the agent seeds it
-   on its first run. Adjust the path if it differs from
-   `BIND_NAMED_CONF_INCLUDE` below.
-3. From the repo root, on the nameserver host:
+2. From the repo root, on the nameserver host:
    ```bash
    cp .env.agent.example .env.agent
    # edit .env.agent: BINDMANAGER_API_URL, BINDMANAGER_API_KEY
-   # (and BIND_ZONES_DIR / BIND_RNDC_KEY / BIND_NAMED_CONF_INCLUDE only if
+   # (and BIND_ZONES_DIR / BIND_RNDC_KEY / BIND_INCLUDE_DIR only if
    # this host's paths differ from stock Debian/Ubuntu defaults)
-   docker compose -f docker-compose.agent.yml up --build -d
-   docker compose -f docker-compose.agent.yml logs -f
+   docker compose --env-file .env.agent -f docker-compose.agent.yml up --build -d
+   docker compose --env-file .env.agent -f docker-compose.agent.yml logs -f
    ```
+3. Add one line to this host's `named.conf` (once), then run
+   `named-checkconf && rndc reconfig`:
+   ```
+   include "/etc/bind/bindmanager/zones.conf";
+   ```
+   The container creates the file when it starts, so do this after step 2.
+   Adjust the path if you set `BIND_INCLUDE_DIR`.
 4. Confirm: logs should show a completed sync (zero zones is fine if none
    are assigned yet). An `rndc` connection error in the entrypoint's
    startup check usually means `network_mode: host` didn't take effect, or
@@ -95,7 +85,7 @@ possibly the `BIND_*` paths, if hosts differ) changes.
 
 The defaults above are Debian/Ubuntu paths. On RHEL the equivalents are
 `BIND_ZONES_DIR=/var/named/bindmanager`, `BIND_RNDC_KEY=/etc/rndc.key` and
-`BIND_NAMED_CONF_INCLUDE=/etc/named/bindmanager.conf` — but with SELinux
+`BIND_INCLUDE_DIR=/etc/named/bindmanager` — but with SELinux
 enforcing, a container writing into `/var/named` is denied unless you
 relabel those paths for container access, which in turn stops `named`
 from reading them. On RHEL, run the agent on bare metal instead
@@ -116,8 +106,14 @@ If it lists anything:
 
 ```bash
 git pull
-docker compose -f docker-compose.agent.yml up -d --build
+docker compose --env-file .env.agent -f docker-compose.agent.yml up -d --build
 ```
+
+**From a version before 0.2.21:** the include moved from the file
+`/etc/bind/named.bindmanager.conf` to `/etc/bind/bindmanager/zones.conf`
+(the old single-file mount could never be updated). Start the new container,
+then change the `include` line in the host's `named.conf` and run
+`rndc reconfig`. `BIND_NAMED_CONF_INCLUDE` is no longer used.
 
 `.env.agent` isn't in git, so it's kept. BIND on the host keeps answering
 throughout. See [`UPDATING.md`](../../UPDATING.md) Part 2.

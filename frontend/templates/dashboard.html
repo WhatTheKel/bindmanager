@@ -147,6 +147,7 @@
                 {% elif log.action == 'sync' %}<span class="badge badge-amber">Sync</span>
                 {% elif log.action == 'login' %}<span class="badge badge-green">Login</span>
                 {% elif log.action == 'logout' %}<span class="badge badge-neutral">Logout</span>
+                {% elif log.action == 'alert' %}<span class="badge badge-red">Alert</span>
                 {% elif log.action == 'login_fail' %}<span class="badge badge-red">Login Fail</span>
                 {% else %}<span class="badge badge-neutral">{{ log.action|capfirst }}</span>{% endif %}
               </td>

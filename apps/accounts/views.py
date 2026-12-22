@@ -147,9 +147,11 @@ def revoke_user_tokens(request, user_id):
     if not request.user.is_superuser:
         return HttpResponse(status=403)
     from django.contrib.auth import get_user_model
+    from apps.dns_manager import audit
     target = get_object_or_404(get_user_model(), pk=user_id)
     count, _ = target.api_tokens.all().delete()
-    _audit(request, AuditLog.Action.DELETE, target.pk,
-           f'Revoked all {count} API token(s) of user {target.username}')
+    # The entry's ID is the user's, so it's an entry about the user
+    audit.write(AuditLog.Action.UPDATE, 'user', target.pk,
+                f'Revoked all {count} API token(s) of user {target.username}', request=request)
     messages.success(request, f'Revoked {count} API token(s) of "{target.username}".')
     return redirect('dns_manager:manage_user_edit', pk=target.pk)

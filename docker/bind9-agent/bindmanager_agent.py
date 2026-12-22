@@ -53,7 +53,7 @@ from pathlib import Path
 # "Releasing"). Sent as the User-Agent on every request; the app shows it
 # per nameserver in Manage > Nameservers and flags agents older than its own
 # copy of this file.
-AGENT_VERSION = '0.2.19'
+AGENT_VERSION = '0.2.21'
 
 log = logging.getLogger('bindmanager_agent')
 
@@ -204,9 +204,10 @@ def remove_zone_file(cfg: Config, name: str) -> None:
     (cfg.zones_dir / f'{name}.zone').unlink(missing_ok=True)
 
 
-def write_named_conf_include(cfg: Config, zones: list[dict]) -> None:
+def write_named_conf_include(cfg: Config, zones: list[dict]) -> bool:
+    """Write the include; True if that changed it (named must then reload it)."""
     if cfg.named_conf_include is None:
-        return
+        return False
     lines = [
         '// Managed by bindmanager_agent.py — do not edit by hand.',
         '// Add `include "%s";` to named.conf once.' % cfg.named_conf_include,
@@ -218,6 +219,8 @@ def write_named_conf_include(cfg: Config, zones: list[dict]) -> None:
             f'zone "{z["name"]}" {{ type master; file "{zone_file}"; }};'
         )
     content = '\n'.join(lines) + '\n'
+    changed = (not cfg.named_conf_include.exists()
+               or cfg.named_conf_include.read_text(encoding='utf-8', errors='replace') != content)
 
     tmp = cfg.named_conf_include.with_suffix('.tmp')
     tmp.write_text(content, encoding='utf-8')
@@ -231,6 +234,7 @@ def write_named_conf_include(cfg: Config, zones: list[dict]) -> None:
         tmp.replace(cfg.named_conf_include)
     finally:
         tmp.unlink(missing_ok=True)
+    return changed
 
 
 def reload_zone(cfg: Config, name: str) -> None:
@@ -404,7 +408,11 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
                if (cfg.zones_dir / f'{name}.zone').exists()}
     topology_changed = bool(removed) or any(name not in manifest for name in present)
 
-    write_named_conf_include(cfg, list(present.values()))
+    # An include that lost its zones (a recreated container, a file emptied by
+    # hand) counts too: the manifest alone would say nothing changed, and named
+    # would go on serving no zones.
+    if write_named_conf_include(cfg, list(present.values())):
+        topology_changed = True
 
     if stage:
         # named isn't reading these files yet: no reload, nothing to wait for.
@@ -414,7 +422,14 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
         return 1 if failed else 0
 
     if topology_changed:
-        reload_all(cfg)
+        try:
+            reload_all(cfg)
+        except RuntimeError:
+            # The files and include are already in place, so the next run would
+            # find nothing to do. Forgetting the zones makes it reload again.
+            if present:
+                save_manifest(cfg, {})
+            raise
     else:
         for name in to_reload:
             # One failed reload must not hold back the other zones. The file

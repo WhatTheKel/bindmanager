@@ -6,9 +6,10 @@ to satisfy DNS-01 challenges for zones BindManager manages.
 Auth mode  (default, no args):
   - resolves CERTBOT_DOMAIN to a BindManager zone
   - creates a TXT record _acme-challenge.<name> = CERTBOT_VALIDATION
-  - waits for the record to actually resolve before returning
   - prints the created record's id on stdout (certbot passes this back
     as CERTBOT_AUTH_OUTPUT to the matching cleanup call)
+  - waits until every nameserver of the zone that answers has the record;
+    if that takes too long, deletes the record again and fails
 
 Cleanup mode ("cleanup" as argv[1]):
   - deletes the record whose id is in CERTBOT_AUTH_OUTPUT
@@ -20,8 +21,10 @@ Required env vars:
 
 Optional env vars:
   ACME_DNS_TTL                 TXT record TTL in seconds (default 60)
-  ACME_DNS_NAMESERVER          IP to query directly instead of the system resolver
-  ACME_DNS_PROPAGATION_TIMEOUT seconds to wait for the record to resolve (default 180)
+  ACME_DNS_NAMESERVER          ask only this server (default: the zone's NS
+                               records; the system resolver if it has none)
+  ACME_DNS_PROPAGATION_TIMEOUT seconds to wait for the record (default 600; a change
+                               normally takes 1-3 minutes to reach the nameservers)
 """
 import json
 import os
@@ -45,7 +48,7 @@ def die(msg):
     sys.exit(1)
 
 
-def api_request(method, path, token=None, body=None):
+def api_request(method, path, token=None, body=None, ignore=()):
     base = env('ACME_API_BASE', required=True).rstrip('/')
     req = urllib.request.Request(f'{base}{path}', method=method)
     req.add_header('Content-Type', 'application/json')
@@ -57,6 +60,8 @@ def api_request(method, path, token=None, body=None):
             raw = resp.read()
             return json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
+        if e.code in ignore:
+            return None
         die(f'{method} {path} -> HTTP {e.code}: {e.read().decode(errors="replace")}')
 
 
@@ -98,23 +103,45 @@ def create_txt_record(zone_id, record_name, value, token):
 
 
 def delete_record(record_id, token):
-    api_request('DELETE', f'/v1/records/{record_id}/', token=token)
+    # 404: already gone, e.g. removed by a failed auth step
+    api_request('DELETE', f'/v1/records/{record_id}/', token=token, ignore=(404,))
 
 
-def wait_for_propagation(fqdn, expected_value):
-    timeout = int(env('ACME_DNS_PROPAGATION_TIMEOUT', '180'))
-    nameserver = env('ACME_DNS_NAMESERVER')
-    cmd = ['dig', '+short', 'TXT', fqdn]
-    if nameserver:
-        cmd.insert(1, f'@{nameserver}')
+def dig(*args):
+    return subprocess.run(['dig', '+short', '+time=3', '+tries=1', *args],
+                          capture_output=True, text=True)
 
+
+def servers_to_ask(zone_name):
+    """The zone's own nameservers. Not a resolver: asked before the record is
+    live, it would remember "no such name" for as long as the zone's minimum
+    TTL, often longer than we wait."""
+    override = env('ACME_DNS_NAMESERVER')
+    if override:
+        return [override]
+    names = dig('NS', zone_name).stdout.split()
+    return [n for n in names if n.endswith('.')]
+
+
+def is_live(fqdn, expected_value, servers):
+    if not servers:
+        return f'"{expected_value}"' in dig('TXT', fqdn).stdout
+    # dig exits 9 when a server doesn't reply; the others decide
+    answers = [r.stdout for r in (dig('+norec', f'@{s}', 'TXT', fqdn) for s in servers)
+               if r.returncode == 0]
+    return bool(answers) and all(f'"{expected_value}"' in a for a in answers)
+
+
+def wait_for_propagation(fqdn, expected_value, zone_name):
+    """True once the record is live, False if it isn't in time."""
+    timeout = int(env('ACME_DNS_PROPAGATION_TIMEOUT', '600'))
+    servers = servers_to_ask(zone_name)
     deadline = time.time() + timeout
     while time.time() < deadline:
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        if f'"{expected_value}"' in result.stdout:
-            return
+        if is_live(fqdn, expected_value, servers):
+            return True
         time.sleep(5)
-    die(f'{fqdn} did not propagate with the expected TXT value within {timeout}s')
+    return False
 
 
 def do_auth():
@@ -127,9 +154,13 @@ def do_auth():
     record_name = split_record_name(base_domain, zone['name'])
 
     record = create_txt_record(zone['id'], record_name, validation, token)
-    wait_for_propagation(f"{record_name}.{zone['name']}", validation)
+    # Before waiting, so certbot can clean up even if the wait is interrupted
+    print(record['id'], flush=True)
 
-    print(record['id'])
+    fqdn = f"{record_name}.{zone['name']}"
+    if not wait_for_propagation(fqdn, validation, zone['name']):
+        delete_record(record['id'], get_token())
+        die(f'{fqdn} was not live on the nameservers in time; removed it again')
 
 
 def do_cleanup():

@@ -9,7 +9,9 @@ from django.db import transaction
 from django.db.models import Count, Q
 
 from apps.dns_manager.models import Zone, Record, NameServer, AuditLog
-from apps.dns_manager.ptr import remove_ptr, rename_ptrs, snapshot
+from apps.dns_manager.ptr import (
+    remove_ptr, remove_zone_ptrs, rename_ptrs, snapshot, zone_ptr_targets,
+)
 from apps.dns_manager import audit
 from .serializers import (
     ZoneListSerializer, ZoneDetailSerializer,
@@ -107,6 +109,14 @@ class ZoneViewSet(AuditMixin, viewsets.ModelViewSet):
         super().perform_update(serializer)
         for change in rename_ptrs(old_name, serializer.instance.name):
             audit.write(AuditLog.Action.UPDATE, change.entity_type, change.entity_id,
+                        f'[API] {change.message}', request=self.request)
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        name, targets = instance.name, zone_ptr_targets(instance)
+        super().perform_destroy(instance)
+        for change in remove_zone_ptrs(name, targets):
+            audit.write(AuditLog.Action.DELETE, change.entity_type, change.entity_id,
                         f'[API] {change.message}', request=self.request)
 
     @action(detail=True, methods=['get'], url_path='records')

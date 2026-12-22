@@ -29,4 +29,4 @@ services:
       # above, worth switching for a production-facing nameserver.
     volumes:
       - ./zones:/etc/bind/zones
-      - ./agent-state:/var/lib/bindmanager-agent
+      - ./agent-state:/var/lib/bindmanager-agent   # also holds the zone list

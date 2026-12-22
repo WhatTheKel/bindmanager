@@ -86,8 +86,17 @@ git pull
 docker compose -f docker-compose.node.yml up -d --build
 ```
 
-`.env.node` isn't in git, so it's kept. This restarts BIND, so the node
-stops answering for a few seconds — with several nodes, update one at a
+**For BIND security updates**, `--build` alone reuses the cached packages.
+Rebuild from scratch first:
+
+```bash
+docker compose -f docker-compose.node.yml build --pull --no-cache
+docker compose -f docker-compose.node.yml up -d
+```
+
+`.env.node` isn't in git, so it's kept. The zones, and from 0.2.21 the list of
+them, are on volumes, so a recreated container serves them as soon as BIND
+starts. This restarts BIND, so the node stops answering for a few seconds — with several nodes, update one at a
 time. See [`UPDATING.md`](../../UPDATING.md) Part 2.
 
 ## Keeping `bindmanager_agent.py` in sync

@@ -250,7 +250,8 @@ def _kv(value: str) -> str:
 def format_line(entry: AuditLog, fmt: str | None = None) -> str:
     """One line for an audit entry: key=value (default) or JSON."""
     fmt = (fmt or getattr(settings, 'AUDIT_LOG_FORMAT', 'kv')).lower()
-    user = entry.username or ('system' if entry.action == AuditLog.Action.SYNC else '-')
+    user = entry.username or ('system' if entry.action in (AuditLog.Action.SYNC, AuditLog.Action.ALERT)
+                              else '-')
     detail = _printable(' | '.join(line.strip() for line in entry.detail.splitlines()
                                    if line.strip()))
     if len(detail) > MAX_LINE_DETAIL:

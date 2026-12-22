@@ -12,7 +12,9 @@ from django.views.decorators.http import require_POST
 
 from .models import Zone, Record, NameServer, AuditLog
 from .forms import ZoneForm, RecordForm, NameServerForm, UserCreateForm, UserEditForm
-from .ptr import remove_ptr, rename_ptrs, snapshot, sync_ptr
+from .ptr import (
+    remove_ptr, remove_zone_ptrs, rename_ptrs, snapshot, sync_ptr, zone_ptr_targets,
+)
 from . import audit
 
 
@@ -169,9 +171,16 @@ def zone_delete(request, pk):
     if request.method == 'POST':
         name = zone.name
         detail = audit.deleted(zone)
-        zone.delete()
-        _audit(request, AuditLog.Action.DELETE, 'zone', pk, detail)
-        messages.success(request, f'Zone "{name}" deleted.')
+        with transaction.atomic():
+            targets = zone_ptr_targets(zone)
+            zone.delete()
+            _audit(request, AuditLog.Action.DELETE, 'zone', pk, detail)
+            removed = remove_zone_ptrs(name, targets)
+            for change in removed:
+                _audit(request, AuditLog.Action.DELETE, 'record', change.entity_id, change.message)
+        # One message: a zone can have hundreds of hosts
+        ptrs = f' {len(removed)} PTR record{"" if len(removed) == 1 else "s"} removed.' if removed else ''
+        messages.success(request, f'Zone "{name}" deleted.{ptrs}')
         return redirect('dns_manager:manage_zone_list')
     return render(request, 'manage/confirm_delete.html', {
         'object_type': 'Zone',

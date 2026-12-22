@@ -1,5 +1,6 @@
 import re
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers, throttling
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -44,6 +45,8 @@ def record_agent_checkin(request) -> None:
 
 
 class AgentZoneListSerializer(serializers.ModelSerializer):
+    # After a rename this is still the old name, until the new one is published
+    name = serializers.CharField(source='published_as')
     serial = serializers.IntegerField(source='published_serial')
 
     class Meta:
@@ -109,11 +112,12 @@ class AgentZoneDetailView(RetrieveAPIView):
 
     def get_object(self):
         try:
-            zone = self.get_queryset().get(name=self.kwargs['name'])
+            name = self.kwargs['name']
+            zone = self.get_queryset().get(Q(published_name=name) | Q(published_name='', name=name))
         except Zone.DoesNotExist:
             raise NotFound('Zone not found or not assigned to this nameserver')
         return {
-            'name': zone.name,
+            'name': zone.published_as,
             'serial': zone.published_serial,
             'content': zone.published_content,
         }
@@ -139,7 +143,8 @@ class AgentStatusView(APIView):
                 for s in serving.values()):
             raise ValidationError({'serving': 'Expected {"<zone>": <serial or null>}.'})
         ns = request.auth
-        assigned = set(ns.zones.values_list('name', flat=True))
+        assigned = {published or name
+                    for name, published in ns.zones.values_list('name', 'published_name')}
         # As of the zone-list fetch that started this run (the check-in), not
         # now: a zone published after that fetch wasn't seen by this run.
         type(ns).objects.filter(pk=ns.pk).update(

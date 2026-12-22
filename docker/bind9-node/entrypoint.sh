@@ -10,15 +10,16 @@ chown -R bind:bind /etc/bind/zones /var/cache/bind
 
 # named.conf.local's `include` fails BIND's startup if the target doesn't
 # exist yet — seed an empty one, the agent's first run replaces it.
-[ -f /etc/bind/named.bindmanager.conf ] || : > /etc/bind/named.bindmanager.conf
-chown bind:bind /etc/bind/named.bindmanager.conf
+[ -f /var/lib/bindmanager-agent/zones.conf ] || : > /var/lib/bindmanager-agent/zones.conf
+chmod 755 /var/lib/bindmanager-agent      # named reads the include as user bind
+chmod 644 /var/lib/bindmanager-agent/zones.conf
 
 cat > /etc/bindmanager-agent/config.ini <<EOF
 [agent]
 api_url = ${BINDMANAGER_API_URL}
 api_key = ${BINDMANAGER_API_KEY}
 zones_dir = /etc/bind/zones
-named_conf_include = /etc/bind/named.bindmanager.conf
+named_conf_include = /var/lib/bindmanager-agent/zones.conf
 rndc_bin = rndc
 checkzone_bin = named-checkzone
 checkconf_bin = named-checkconf

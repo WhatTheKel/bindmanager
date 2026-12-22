@@ -5,18 +5,22 @@ set -e
 : "${BINDMANAGER_API_KEY:?BINDMANAGER_API_KEY is required — from Manage > Nameservers for this node}"
 POLL_INTERVAL="${BINDMANAGER_POLL_INTERVAL:-120}"
 
-mkdir -p /var/lib/bindmanager-agent /etc/bindmanager-agent
+ZONES_DIR="${BIND_ZONES_DIR:-/etc/bind/zones}"
+INCLUDE_FILE="${BIND_INCLUDE_DIR:-/etc/bind/bindmanager}/zones.conf"
 
-# zones_dir and named_conf_include below are container paths — the host's
-# actual BIND directories/files are bind-mounted onto them by
-# docker-compose.agent.yml. This container never edits anything on the
+mkdir -p /var/lib/bindmanager-agent /etc/bindmanager-agent "$ZONES_DIR" "$(dirname "$INCLUDE_FILE")"
+# The host's named refuses to start while an included file is missing
+[ -f "$INCLUDE_FILE" ] || : > "$INCLUDE_FILE"
+
+# docker-compose.agent.yml mounts both directories at the same path as on the
+# host. This container never edits anything on the
 # host outside of those two mount points.
 cat > /etc/bindmanager-agent/config.ini <<EOF
 [agent]
 api_url = ${BINDMANAGER_API_URL}
 api_key = ${BINDMANAGER_API_KEY}
-zones_dir = /etc/bind/zones
-named_conf_include = /etc/bind/named.bindmanager.conf
+zones_dir = ${ZONES_DIR}
+named_conf_include = ${INCLUDE_FILE}
 rndc_bin = rndc
 checkzone_bin = named-checkzone
 checkconf_bin = named-checkconf

@@ -43,7 +43,7 @@
     <a href="{% url 'dns_manager:manage_zone_edit' zone.pk %}" class="btn btn-ghost">Edit Zone</a>
     <a href="{% url 'dns_manager:manage_zone_delete' zone.pk %}" class="btn btn-ghost text-danger"
        data-delete-url="{% url 'dns_manager:manage_zone_delete' zone.pk %}"
-       data-delete-label="Delete zone &quot;{{ zone.name }}&quot;? All records will also be deleted. This cannot be undone.">Delete Zone</a>
+       data-delete-label="Delete zone &quot;{{ zone.name }}&quot;? All its records, and the PTR records of its hosts, will also be deleted. This cannot be undone.">Delete Zone</a>
   </div>
 </div>
 

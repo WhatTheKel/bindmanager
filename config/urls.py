@@ -3,6 +3,7 @@ from django.contrib.auth.views import LogoutView
 from django.urls import path, include
 from apps.accounts import views as account_views
 from apps.accounts.views import SmartLoginView
+from apps.dns_manager.health import healthz
 
 admin.site.has_permission = lambda request: request.user.is_active and request.user.is_superuser
 
@@ -23,5 +24,8 @@ urlpatterns = [
     # no local password to reset).
     path('accounts/logout/', LogoutView.as_view(), name='logout'),
     path('api/', include('apps.api.urls')),
+    # No sign-in, for monitoring systems: only says what works
+    path('healthz/', healthz),
+    path('healthz/agents/', healthz, {'agents': True}),
     path('', include('apps.dns_manager.urls')),
 ]

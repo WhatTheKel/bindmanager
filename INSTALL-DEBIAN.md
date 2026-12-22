@@ -425,6 +425,7 @@ If all of that resolves, the full pipeline — UI → database → Celery sync
 - [ ] TLS terminated in front of Nginx — this repo runs plain HTTP on :81 by default; put a reverse proxy or load balancer with a real cert in front for anything beyond a lab
 - [ ] Rotate the NameServer's API key if it ever leaks: **Manage → Nameservers** → **Regenerate** on the row, then update `config.ini` on that server (the old key stops working immediately)
 - [ ] `.env` and `/etc/bindmanager-agent/config.ini` are not committed to version control
+- [ ] Point your monitoring at `/healthz/` and `/healthz/agents/` — see [docs/REFERENCE.md](docs/REFERENCE.md#monitoring)
 - [ ] If you need the audit log kept outside the app (compliance), set `AUDIT_SYSLOG_ADDRESS` in `.env` to your syslog / Graylog / SIEM — see [docs/REFERENCE.md](docs/REFERENCE.md#audit-log--syslog)
 
 ---

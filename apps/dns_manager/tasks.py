@@ -2,9 +2,11 @@ import logging
 from datetime import timedelta
 
 from celery import shared_task
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .health import alert_silent_agents, sync_ran
 from .models import Zone, AuditLog
 from .zone_engine.generator import build_zone
 from .zone_engine.writer import atomic_write, central_zone_names, reload_zone, remove_zone
@@ -22,7 +24,8 @@ def sync_dirty_zones():
 
     A failed sync is simply retried by the next run while the zone stays
     dirty; zones already being synced are skipped. Also removes central zone
-    files left behind by deleted or renamed zones.
+    files left behind by deleted or renamed zones, and reports agents that
+    stopped checking in.
     """
     now = timezone.now()
     pks = list(
@@ -33,6 +36,11 @@ def sync_dirty_zones():
     for pk in pks:
         sync_zone.delay(pk)
     cleanup_removed_zones()
+    try:
+        alert_silent_agents()
+    except Exception:
+        log.exception('could not check for silent agents')
+    sync_ran()
 
 
 def cleanup_removed_zones():
@@ -93,9 +101,15 @@ def sync_zone(zone_pk: int):
         # Only clear is_dirty if nothing changed since we read the zone:
         # every change bumps updated_at, so an edit made mid-sync (not in
         # `content`) leaves the zone dirty and it syncs again next round.
-        unchanged = Zone.objects.filter(pk=zone_pk, updated_at=zone.updated_at)
-        if not unchanged.update(is_dirty=False, **published):
-            Zone.objects.filter(pk=zone_pk).update(**published)
+        with transaction.atomic():
+            # A renamed zone may still be published under this name
+            Zone.objects.filter(published_name=zone.name).exclude(pk=zone_pk).update(
+                published_name='', published_content='', published_serial=None)
+            unchanged = Zone.objects.filter(pk=zone_pk, updated_at=zone.updated_at)
+            if not unchanged.update(is_dirty=False, published_name='', **published):
+                current = Zone.objects.select_for_update().filter(pk=zone_pk)
+                renamed = current.values_list('name', flat=True).first() != zone.name
+                current.update(published_name=zone.name if renamed else '', **published)
         detail = f'Synced zone {zone.name} serial={new_serial}'
         _log_sync(zone_pk, detail)
         return detail

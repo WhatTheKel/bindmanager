@@ -287,6 +287,10 @@ API_TOKENS_PER_USER = 10
 # An agent that hasn't checked in for this long is flagged (timer runs every 2 min)
 AGENT_STALE_AFTER_MINUTES = 10
 
+# /healthz/ reports a problem when the scheduled sync hasn't run for this long.
+# Raise it if you run "Sync dirty zones" less often than every minute.
+SYNC_STALE_AFTER_MINUTES = config('SYNC_STALE_AFTER_MINUTES', default=5, cast=int)
+
 # SSO feature flags — explicit opt-in; backends are not registered unless enabled
 OKTA_SSO_ENABLED = config('OKTA_ENABLED', default=False, cast=bool)
 AUTHENTIK_SSO_ENABLED = config('AUTHENTIK_ENABLED', default=False, cast=bool)

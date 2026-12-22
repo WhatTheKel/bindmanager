@@ -92,6 +92,8 @@ so named can read them when it runs as another user or in a container.
 - If `rndc reload` fails for a zone (0.2.19+), the other zones are still
   reloaded, and every later run tries that zone again until named serves the
   new version. The zones named has taken are tracked in `manifest_file`.
+- If the generated include was changed or emptied by something else, the next
+  run writes it again and reloads named (0.2.21+).
 - Deleting a NameServer's assignment to a zone (or the zone itself) removes
   the local `.zone` file and drops it from the generated config include on
   the next run.

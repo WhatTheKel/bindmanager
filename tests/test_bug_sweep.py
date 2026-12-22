@@ -350,6 +350,7 @@ class TestAgentPartialFailure:
              patch.object(agent, 'fetch_zone_content', side_effect=content), \
              patch.object(agent, 'reload_all') as reload_all, \
              patch.object(agent, 'report_serving'), \
+             patch.object(agent, 'loaded_serial', return_value=2), \
              caplog.at_level(logging.ERROR):
             rc = agent.sync(cfg)
 
