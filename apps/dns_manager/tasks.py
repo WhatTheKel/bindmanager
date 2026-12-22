@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .health import alert_silent_agents, sync_ran
+from .health import agents_had_time, alert_silent_agents, sync_ran
 from .models import Zone, AuditLog
 from .zone_engine.generator import build_zone
 from .zone_engine.writer import atomic_write, central_zone_names, reload_zone, remove_zone
@@ -37,7 +37,7 @@ def sync_dirty_zones():
         sync_zone.delay(pk)
     cleanup_removed_zones()
     try:
-        alert_silent_agents()
+        alert_silent_agents(new=agents_had_time())
     except Exception:
         log.exception('could not check for silent agents')
     sync_ran()
@@ -117,3 +117,4 @@ def sync_zone(zone_pk: int):
         return None
     finally:
         Zone.objects.filter(pk=zone_pk).update(sync_lock_until=None)
+        sync_ran()

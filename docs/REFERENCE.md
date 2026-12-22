@@ -316,7 +316,7 @@ bindmanager/
 │   ├── test_bug_sweep_2.py     # One-line values, inactive nameservers kept on zone edit, sync_zones publishes, TTL 0, no password-reset pages (15 tests)
 │   ├── test_bug_sweep_3.py     # Agent reload retry, zone save vs sync, /admin/ bulk delete + lockout, serial reuse, blocking input, record paging (40 tests)
 │   ├── test_bug_sweep_4.py     # Secure cookies, audit API access, usernames on audit entries, form errors, API 400s, null MX/SRV, null bytes, landing page (48 tests)
-│   ├── test_bug_sweep_5.py     # Zone rename/delete, Docker nameservers, /healthz/, silent-agent alerts, certbot hook, DEBUG (33 tests)
+│   ├── test_bug_sweep_5.py     # Zone rename/delete, Docker nameservers, /healthz/, silent-agent alerts, certbot hook, DEBUG (39 tests)
 │   ├── test_generator.py       # Zone engine: _bump_serial, _quote_txt, build_zone, file layout (33 tests)
 │   ├── test_login_lockout.py   # Real client IP despite fake X-Forwarded-For; lockout before password; /api/token/ shares it (15 tests)
 │   ├── test_models.py          # Zone, Record, AuditLog, NameServer (12 tests)
@@ -551,7 +551,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (668 total)
+# All tests (674 total)
 pytest
 
 # One module
@@ -686,7 +686,9 @@ others are refused with `400`. After a restart, `/healthz/` can report
 **Silent agents** are also reported in the audit log: one *Alert* entry when an
 agent hasn't checked in for 10 minutes, and one when it is back. Each is a log
 line too and goes to syslog / Graylog if set up, where you can alert on
-`action=alert`. An agent that has never checked in isn't reported. These alerts
+`action=alert`. An agent that has never checked in isn't reported. After the app itself was
+down, it waits 10 minutes before reporting any, so the agents can check in
+first. These alerts
 come from the scheduled sync, so monitor `/healthz/` as well.
 
 ---

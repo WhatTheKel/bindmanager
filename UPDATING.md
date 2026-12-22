@@ -169,7 +169,7 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > the new one is published. Deleting a zone also deletes the PTR records of
 > its hosts. `/healthz/` is new, for monitoring, and an agent that stops
 > checking in writes an *Alert* to the audit log; one that is already silent
-> does so within a minute of the update (docs/REFERENCE.md, *Monitoring*).
+> does so 10 minutes after the update (docs/REFERENCE.md, *Monitoring*).
 > With `config.settings.production`, `DJANGO_DEBUG` is now ignored and debug
 > is always off. Agent 0.2.21 reloads BIND when its zone list was lost.
 > **Docker agent only** (`docker-compose.agent.yml`): the include file moved,

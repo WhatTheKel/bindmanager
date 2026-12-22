@@ -16,7 +16,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.dns_manager import audit
-from apps.dns_manager.health import alert_silent_agents, sync_ran
+from apps.dns_manager.health import agents_had_time, alert_silent_agents, sync_ran
 from apps.dns_manager.models import AuditLog, NameServer, Record, Zone
 from apps.dns_manager.tasks import sync_dirty_zones, sync_zone
 
@@ -218,6 +218,22 @@ class TestZoneDeletePtrs:
         api.delete(f'/api/v1/zones/{sub.pk}/')
         assert '9' in self.left(rev)
 
+    def test_kept_if_a_child_zone_has_the_host(self, api, zone, rev):
+        child = Zone.objects.create(name='www.example.com')
+        Record.objects.create(zone=child, name='@', record_type='A', value='192.0.2.1')
+        api.delete(f'/api/v1/zones/{zone.pk}/')
+        assert self.left(rev) == ['1', '3', '4', '5']
+
+    def test_many_hosts_take_few_queries(self, api, zone, rev, django_assert_max_num_queries):
+        hosts = range(10, 210)
+        Record.objects.bulk_create([Record(zone=zone, name=f'h{i}', record_type='A',
+                                           value=f'192.0.2.{i}') for i in hosts])
+        Record.objects.bulk_create([Record(zone=rev, name=str(i), record_type='PTR',
+                                           value=f'h{i}.example.com.') for i in hosts])
+        with django_assert_max_num_queries(250):         # one per audit entry, and some
+            api.delete(f'/api/v1/zones/{zone.pk}/')
+        assert self.left(rev) == ['3', '4', '5']
+
     def test_deleting_the_reverse_zone_itself(self, api, zone, rev):
         assert api.delete(f'/api/v1/zones/{rev.pk}/').status_code == 204
         assert zone.records.count() == 3
@@ -254,6 +270,14 @@ class TestHealthz:
     def test_scheduled_sync_reports_in(self, client, db, clean_cache, no_bind):
         sync_dirty_zones()
         assert client.get('/healthz/').status_code == 200
+
+    def test_long_queue_of_zones_is_not_a_fault(self, client, zone, clean_cache, no_bind):
+        sync_zone(zone.pk)
+        assert client.get('/healthz/').status_code == 200
+
+    def test_sync_goes_on_without_redis(self, zone, no_bind):
+        with patch('apps.dns_manager.health.cache.set', side_effect=OSError):
+            assert sync_zone(zone.pk).startswith('Synced')
 
     @pytest.mark.parametrize('broken', ['_database', '_cache'])
     def test_broken_dependency(self, client, db, clean_cache, broken):
@@ -299,10 +323,33 @@ class TestSilentAgentAlert:
 
     def test_runs_with_the_sync_and_never_blocks_it(self, nameserver, no_bind, clean_cache, client):
         _seen(nameserver, 30)
-        sync_dirty_zones()
+        with patch('apps.dns_manager.tasks.agents_had_time', return_value=True):
+            sync_dirty_zones()
         assert len(self.alerts()) == 1
         with patch('apps.dns_manager.tasks.alert_silent_agents', side_effect=OSError):
             sync_dirty_zones()
+
+    def test_not_right_after_the_app_was_down(self, nameserver, no_bind, clean_cache):
+        _seen(nameserver, 30)                # nobody could check in meanwhile
+        start = timezone.now()
+
+        def run(minute):
+            with patch('django.utils.timezone.now', return_value=start + timedelta(minutes=minute)):
+                sync_dirty_zones()
+        for minute in range(10):
+            run(minute)
+        assert self.alerts() == []
+        run(10)
+        assert len(self.alerts()) == 1
+
+    def test_outage_restarts_the_wait(self, clean_cache):
+        start = timezone.now()
+
+        def check(minute):
+            with patch('django.utils.timezone.now', return_value=start + timedelta(minutes=minute)):
+                return agents_had_time()
+        assert [check(m) for m in (0, 4, 8, 12)] == [False, False, False, True]
+        assert [check(m) for m in (60, 64, 68, 71)] == [False, False, False, True]
 
     def test_shown_and_logged_as_system(self, staff, nameserver):
         _seen(nameserver, 30)

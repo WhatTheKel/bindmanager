@@ -13,11 +13,31 @@ from .models import AuditLog, NameServer
 log = logging.getLogger(__name__)
 
 _SYNC_KEY = 'sync-last-run'
+_CHECK_KEY = 'agents-last-check'
+_SINCE_KEY = 'agents-checked-since'
 
 
 def sync_ran() -> None:
-    """Called at the end of every scheduled sync run."""
-    cache.set(_SYNC_KEY, timezone.now().timestamp(), None)
+    """Called after every scheduled run and every synced zone (a long queue of
+    zones holds up the scheduled runs, but is no fault). Never raises."""
+    try:
+        cache.set(_SYNC_KEY, timezone.now().timestamp(), None)
+    except Exception as exc:
+        log.warning('could not note the sync run: %s', exc)
+
+
+def agents_had_time() -> bool:
+    """Whether the app has been up long enough to call an agent silent. While
+    it is down no agent can check in, so right after a longer outage they would
+    all look silent. Call once per scheduled run."""
+    now = timezone.now().timestamp()
+    limit = settings.AGENT_STALE_AFTER_MINUTES * 60
+    last, since = cache.get(_CHECK_KEY), cache.get(_SINCE_KEY)
+    if last is None or since is None or now - last > limit / 2:
+        since = now
+        cache.set(_SINCE_KEY, since, None)
+    cache.set(_CHECK_KEY, now, None)
+    return now - since >= limit
 
 
 def _database() -> bool:
@@ -62,12 +82,13 @@ def healthz(request, agents=False):
     return response
 
 
-def alert_silent_agents() -> None:
+def alert_silent_agents(new=True) -> None:
     """Write one audit entry (so also a log / syslog line) when a nameserver's
-    agent stops checking in, and one when it's back."""
+    agent stops checking in, and one when it's back. With new=False only the
+    latter."""
     for ns in NameServer.objects.filter(is_active=True, agent_last_seen__isnull=False):
         silent = ns.agent_is_stale
-        if silent == ns.agent_alerted:
+        if silent == ns.agent_alerted or (silent and not new):
             continue
         # Conditional, so two overlapping runs can't both report it
         if not NameServer.objects.filter(pk=ns.pk, agent_alerted=not silent) \

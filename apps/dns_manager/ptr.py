@@ -247,19 +247,6 @@ def zone_ptr_targets(zone) -> dict:
     return targets
 
 
-def _name_has_ip(fqdn: str, ip: str) -> bool:
-    """Does any zone still give this host name this address?"""
-    from .models import Record
-
-    labels = fqdn.rstrip('.').split('.')
-    for i in range(len(labels) - 1):
-        found = Record.objects.filter(zone__name='.'.join(labels[i:]), record_type__in=('A', 'AAAA'),
-                                      name__iexact='.'.join(labels[:i]) or '@')
-        if any(_same_ip(v, ip) for v in found.values_list('value', flat=True)):
-            return True
-    return False
-
-
 def remove_zone_ptrs(zone_name: str, targets: dict) -> List[PtrChange]:
     """Delete the PTR records of a zone that was just deleted.
 
@@ -267,25 +254,46 @@ def remove_zone_ptrs(zone_name: str, targets: dict) -> List[PtrChange]:
     records, pointing exactly at that record's name, and not if another zone
     still gives the name that address (e.g. it was merged into its parent).
     """
+    from django.db import transaction
     from django.db.models import Q
-    from .models import Record
+    from .models import Record, Zone, _mark_zones_dirty
 
     if not targets:
         return []
     zone = zone_name.lower().rstrip('.')
-    changes = []
-    ptrs = (Record.objects.select_related('zone').filter(record_type='PTR')
-            .filter(Q(value__iexact=f'{zone}.') | Q(value__iendswith=f'.{zone}.')))
-    for ptr in ptrs:
-        label = f'{ptr.name}.{ptr.zone.name}' if ptr.name not in ('@', '') else ptr.zone.name
-        fqdn = ptr.value.strip().lower()
+    # Zones above or below this one, the only others that can hold its names
+    above = ['.'.join(zone.split('.')[i:]) for i in range(1, zone.count('.') + 1)]
+    related = Record.objects.filter(record_type__in=('A', 'AAAA')).filter(
+        Q(zone__name__in=above) | Q(zone__name__endswith=f'.{zone}'))
+    still_there = set()
+    for name, value, other in related.values_list('name', 'value', 'zone__name').iterator():
+        try:
+            still_there.add((record_fqdn(name, other).lower(),
+                             str(ipaddress.ip_address(value.strip()))))
+        except ValueError:
+            pass
+
+    changes, pks, zone_pks = [], [], set()
+    ptrs = (Record.objects.filter(record_type='PTR')
+            .filter(Q(value__iexact=f'{zone}.') | Q(value__iendswith=f'.{zone}.'))
+            .values_list('pk', 'name', 'value', 'zone_id', 'zone__name'))
+    for pk, name, value, zone_id, reverse_zone in ptrs:
+        label = f'{name}.{reverse_zone}' if name not in ('@', '') else reverse_zone
+        fqdn = value.strip().lower()
         ip = targets.get((label.lower(), fqdn))
-        if ip is None or _name_has_ip(fqdn, ip):
+        if ip is None or (fqdn, ip) in still_there:
             continue
-        ptr_pk = ptr.pk
-        ptr.delete()
-        changes.append(PtrChange('delete', f'Removed PTR {label} → {ptr.value} (its zone was deleted).',
-                                 ptr_pk))
+        pks.append(pk)
+        zone_pks.add(zone_id)
+        changes.append(PtrChange('delete', f'Removed PTR {label} → {value} (its zone was deleted).', pk))
+
+    # In bulk: a zone can have thousands of hosts. The zone rows are locked
+    # first, as in Record.delete(), so concurrent edits queue up.
+    with transaction.atomic():
+        list(Zone.objects.select_for_update().filter(pk__in=zone_pks).order_by('pk').values_list('pk'))
+        for i in range(0, len(pks), 500):
+            Record.objects.filter(pk__in=pks[i:i + 500]).delete()
+        _mark_zones_dirty(Zone.objects.filter(pk__in=zone_pks))
     return changes
 
 

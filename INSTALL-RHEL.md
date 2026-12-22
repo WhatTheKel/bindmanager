@@ -357,6 +357,7 @@ App-side problems specific to a RHEL host:
 | `dnf module enable ...` fails: `No matching Modules to list` / `Problems in request` | RHEL 9 (no such stream) or RHEL 10 (no modules at all) | Skip the module step — the default package is new enough (1.1, 1.2) |
 | `dnf install python39` fails: `No match for argument` | `python39` is RHEL 8 only | RHEL 9/10: skip `python39` |
 | `web`/`worker` can't reach MariaDB (`Connection refused` / timed out to `host.docker.internal`) | MariaDB bound to `127.0.0.1`, or not running | `ss -ltn \| grep 3306` should show `0.0.0.0`; `firewall-cmd --get-active-zones` should list the Docker bridges in zone `docker` |
+| `/healthz/` answers `503` | The JSON says which check failed; `sync` means the scheduled sync isn't running | [docs/REFERENCE.md](docs/REFERENCE.md#monitoring); `docker compose ps`, `docker compose logs beat worker` |
 | Worker logs `Cannot connect to redis://redis:6379` | The stack's `redis` service isn't running | `docker compose ps redis` should show `healthy`; `docker compose up -d` |
 | Containers log `Permission denied` on `./bind_zones`, `./staticfiles` or `./branding` | Docker's SELinux support was turned on (`"selinux-enabled": true` in `/etc/docker/daemon.json`) so bind mounts need labels | `chcon -Rt container_file_t bind_zones staticfiles branding`, or turn that option back off |
 | Zone stays `is_dirty=True` | No sync schedule (Part 3), or a record fails `named-checkzone` | `docker compose logs worker \| grep -A3 checkzone` shows the reason |
