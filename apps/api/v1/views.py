@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import user_passes_test
 from django.shortcuts import render
 from rest_framework import viewsets, permissions, filters, mixins
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from django.db import transaction
 from django.db.models import Count, Q
@@ -141,7 +142,10 @@ class RecordViewSet(AuditMixin, viewsets.ModelViewSet):
 
         zone_id = self.request.query_params.get('zone')
         if zone_id:
-            qs = qs.filter(zone_id=zone_id)
+            try:
+                qs = qs.filter(zone_id=int(zone_id))
+            except ValueError:
+                raise ValidationError({'zone': ['Send the zone\'s numeric ID.']})
 
         rt = self.request.query_params.get('record_type')
         if rt:
@@ -200,10 +204,10 @@ class NameServerViewSet(AuditMixin, viewsets.ModelViewSet):
 
 
 class AuditLogViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    """Read-only audit log."""
-    queryset           = AuditLog.objects.select_related('user').order_by('-created_at')
+    """Read-only audit log, for staff like the Manage page."""
+    queryset           = AuditLog.objects.order_by('-created_at')
     serializer_class   = AuditLogSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAdminUser]     # is_staff
     filter_backends    = [filters.SearchFilter, filters.OrderingFilter]
     search_fields      = ['entity_type', 'detail']
     ordering_fields    = ['created_at']

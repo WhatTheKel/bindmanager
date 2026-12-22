@@ -419,6 +419,8 @@ class AuditLog(models.Model):
         LOGIN_FAIL = 'login_fail', 'Login Failed'
 
     user = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    # The user's name at the time, kept when the user is renamed or deleted.
+    username = models.CharField(max_length=150, blank=True, default='')
     action = models.CharField(max_length=20, choices=Action.choices)
     entity_type = models.CharField(max_length=50)
     entity_id = models.PositiveIntegerField(null=True)
@@ -430,6 +432,15 @@ class AuditLog(models.Model):
 
     class Meta:
         db_table = 'audit_log'
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and self.user_id and not self.username:
+            self.username = self.user.username
+        super().save(*args, **kwargs)
+
+    @property
+    def actor(self) -> str:
+        return self.username or 'system'
 
     def __str__(self):
         return f'{self.action} {self.entity_type}:{self.entity_id}'

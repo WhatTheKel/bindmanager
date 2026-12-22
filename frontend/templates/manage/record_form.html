@@ -22,6 +22,7 @@
 
 <form method="post">
   {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="form-errors">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
   <div class="card">
     <div class="card-body">
 
@@ -50,9 +51,10 @@
         <div class="form-group">
           <label class="form-label" for="{{ form.ttl.id_for_label }}">TTL (seconds)</label>
           {{ form.ttl }}
+          {% if form.ttl.errors %}<ul class="form-errors">{% for e in form.ttl.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
           <div class="form-hint">Leave blank to inherit zone default</div>
         </div>
-        <div class="form-group" id="priority-group"{% if form.record_type.value != 'MX' and form.record_type.value != 'SRV' %} hidden{% endif %}>
+        <div class="form-group" id="priority-group"{% if form.record_type.value != 'MX' and form.record_type.value != 'SRV' and not form.priority.errors %} hidden{% endif %}>
           <label class="form-label" for="{{ form.priority.id_for_label }}">Priority</label>
           {{ form.priority }}
           <div class="form-hint">Required for MX and SRV records</div>
@@ -95,7 +97,9 @@
   var PTR_TYPES = ['A', 'AAAA'];
 
   function toggle() {
-    priorityGroup.hidden = !PRIORITY_TYPES.includes(typeSelect.value);
+    // Keep it visible while it has an error to show, whatever the type
+    priorityGroup.hidden = !PRIORITY_TYPES.includes(typeSelect.value)
+      && !priorityGroup.querySelector('.form-errors');
     ptrGroup.hidden = !PTR_TYPES.includes(typeSelect.value);
   }
 

@@ -151,7 +151,7 @@
                 {% else %}<span class="badge badge-neutral">{{ log.action|capfirst }}</span>{% endif %}
               </td>
               <td style="font-size:.82rem;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ log.detail }}">{{ log.detail }}</td>
-              <td>{{ log.user.username|default:"system" }}</td>
+              <td>{{ log.actor }}</td>
               <td style="color:var(--text-muted);font-size:.78rem;white-space:nowrap">{{ log.created_at|timesince }} ago</td>
             </tr>
             {% endfor %}

@@ -7,6 +7,12 @@ SECRET_KEY = config('DJANGO_SECRET_KEY')
 DEBUG = config('DJANGO_DEBUG', default=False, cast=bool)
 ALLOWED_HOSTS = config('DJANGO_ALLOWED_HOSTS', default='localhost', cast=Csv())
 CSRF_TRUSTED_ORIGINS = config('CSRF_TRUSTED_ORIGINS', default='http://localhost', cast=Csv())
+# Send the session and CSRF cookies over HTTPS only. On by itself when every
+# trusted origin is https://; with it on, nobody can sign in over plain HTTP.
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = config(
+    'SECURE_COOKIES', cast=bool,
+    default=bool(CSRF_TRUSTED_ORIGINS)
+    and all(o.lower().startswith('https://') for o in CSRF_TRUSTED_ORIGINS))
 USE_X_FORWARDED_HOST = True
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

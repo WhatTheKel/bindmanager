@@ -157,9 +157,13 @@ class ZoneDetailSerializer(serializers.ModelSerializer):
 
     def validate_name(self, value):
         try:
-            return normalize_zone_name(value)
+            name = normalize_zone_name(value)
         except DjangoValidationError as e:
             raise serializers.ValidationError(e.messages)
+        # The field's own unique check saw the name before it was normalised
+        if Zone.objects.filter(name=name).exclude(pk=getattr(self.instance, 'pk', None)).exists():
+            raise serializers.ValidationError(f'Zone "{name}" already exists.')
+        return name
 
     def validate(self, attrs):
         own_ns = attrs.get('ns_from_records',
@@ -201,7 +205,7 @@ class ZoneDetailSerializer(serializers.ModelSerializer):
 
 
 class AuditLogSerializer(serializers.ModelSerializer):
-    username = serializers.CharField(source='user.username', read_only=True, default='system')
+    username = serializers.CharField(source='actor', read_only=True)
 
     class Meta:
         model  = AuditLog

@@ -246,7 +246,8 @@ bindmanager/
 │       │   ├── 0007_serving_status.py              # serial each nameserver serves; zone published_at
 │       │   ├── 0008_zone_soa_overrides_ns_from_records.py  # per-zone SOA primary/contact; zone's own NS records
 │       │   ├── 0009_auditlog_ip_address.py         # client IP on audit log entries
-│       │   └── 0010_retiredserial.py               # last serial of deleted/renamed zones, so a recreated zone never reuses one
+│       │   ├── 0010_retiredserial.py               # last serial of deleted/renamed zones, so a recreated zone never reuses one
+│       │   └── 0011_auditlog_username.py            # user's name on each audit entry
 │       ├── models.py           # Zone, Record, NameServer, AuditLog, RetiredSerial
 │       ├── tasks.py            # Celery: sync_dirty_zones dispatcher (+ central cleanup) + per-zone sync_zone task
 │       ├── templatetags/
@@ -269,7 +270,7 @@ bindmanager/
 │   ├── settings/
 │   │   ├── base.py             # Core settings; reads VERSION (APP_VERSION) and the agent's AGENT_VERSION
 │   │   ├── development.py
-│   │   ├── production.py       # HSTS, secure cookies
+│   │   ├── production.py       # Optional: base + HSTS (set DJANGO_SETTINGS_MODULE)
 │   │   └── test.py             # SQLite :memory: + local-memory cache for pytest
 │   ├── celery.py
 │   └── urls.py
@@ -313,6 +314,7 @@ bindmanager/
 │   ├── test_bug_sweep.py       # Re-sync on zone/NS changes, name/priority/SRV validation, sync lock + audit de-dup, central cleanup, agent partial failure (67 tests)
 │   ├── test_bug_sweep_2.py     # One-line values, inactive nameservers kept on zone edit, sync_zones publishes, TTL 0, no password-reset pages (15 tests)
 │   ├── test_bug_sweep_3.py     # Agent reload retry, zone save vs sync, /admin/ bulk delete + lockout, serial reuse, blocking input, record paging (40 tests)
+│   ├── test_bug_sweep_4.py     # Secure cookies, audit API access, usernames on audit entries, form errors, API 400s, null MX/SRV, landing page (38 tests)
 │   ├── test_generator.py       # Zone engine: _bump_serial, _quote_txt, build_zone, file layout (33 tests)
 │   ├── test_login_lockout.py   # Real client IP despite fake X-Forwarded-For; lockout before password; /api/token/ shares it (15 tests)
 │   ├── test_models.py          # Zone, Record, AuditLog, NameServer (12 tests)
@@ -386,7 +388,7 @@ If a sync fails, the zone stays *Pending Sync* and is retried on every scheduled
 - **Zone names** are lower-cased, lose a trailing dot and must be a valid domain name.
 - **Nameserver names** lose a trailing dot and must be a valid host name (letters, digits and `-`; no `_` or spaces), because the name becomes an `NS` record in every zone the server is assigned to.
 - **Record names** are stored relative to the zone: `www`, `www.example.com` and `www.example.com.` all become `www` (`@` for the apex). Spaces, invalid characters and names outside the zone are rejected. `*` wildcards and `_` labels (`_dmarc`, `_sip._tcp`) are fine. The name and zone together can have at most 253 characters.
-- **Values** must be on one line — line breaks, tabs and other control characters are rejected (a line break in a TXT value would make BIND reject the whole zone). Join a long TXT value such as a DKIM key into one line; it's split into 255-character strings for you. `A`/`AAAA` must be real IPv4/IPv6 addresses; `NS`/`CNAME`/`PTR`/`MX` must be hostnames, not IPs. `SRV` values must be `weight port target`. `MX` and `SRV` need a priority. SOA records can't be added (the zone's settings generate the SOA).
+- **Values** must be on one line — line breaks, tabs and other control characters are rejected (a line break in a TXT value would make BIND reject the whole zone). Join a long TXT value such as a DKIM key into one line; it's split into 255-character strings for you. `A`/`AAAA` must be real IPv4/IPv6 addresses; `NS`/`CNAME`/`PTR`/`MX` must be hostnames, not IPs. `SRV` values must be `weight port target`. A target of `.` means "no mail here" (`MX`, priority 0, and it must be the only `MX` at that name) or "no such service" (`SRV`, e.g. `0 0 .`). `MX` and `SRV` need a priority. SOA records can't be added (the zone's settings generate the SOA).
 - **Quotes:** type TXT text without surrounding quotes; they are added for you. If you do quote it, the quotes must match up (inside them, write `\"` for a quote and `\\` for a backslash). A `CAA` value is one word or one quoted string, e.g. `0 issue "letsencrypt.org"`; anything with a `;` needs the quotes (`0 issue ";"`), because an unquoted `;` starts a comment.
 - **Hostname targets** (CNAME/MX/NS/PTR/SRV): a name without a trailing dot is relative to the zone, so a target ending with the zone's own name gets the missing dot (`www.example.com` → `www.example.com.`); `www` is fine as is; any other dotted name without a dot (`www.other.org`) is rejected with a message, because it would silently become `www.other.org.example.com.`.
 - **Conflicts:** a CNAME at a name that has other records (or at the apex), any record at a name that is already a CNAME, and exact duplicates are rejected. Several `A`/`AAAA` records with the same name are fine — that's how a name returns multiple IPs. Inactive records are ignored by these checks, since they aren't written to the zone file.
@@ -526,7 +528,7 @@ curl http://<host>:81/api/v1/zones/ \
 | GET / PATCH / DELETE | `/api/v1/records/{id}/` | Retrieve, update, or delete a record |
 | GET / POST | `/api/v1/nameservers/` | List or create nameservers |
 | GET / PATCH / DELETE | `/api/v1/nameservers/{id}/` | Retrieve, update, or delete a nameserver |
-| GET | `/api/v1/audit/` | Audit log (read-only), with old → new values and the client IP — see [Audit Log & Syslog](#audit-log--syslog) |
+| GET | `/api/v1/audit/` | Audit log (read-only; staff only), with old → new values and the client IP — see [Audit Log & Syslog](#audit-log--syslog) |
 | GET | `/api/v1/agent/zones/` | Pull agent: zones assigned to this nameserver (`Authorization: ApiKey <key>`, not JWT) |
 | GET | `/api/v1/agent/zones/{name}/` | Pull agent: the last validated (published) zone file for one assigned zone |
 | POST | `/api/v1/agent/status/` | Pull agent (0.2.13+): `{"serving": {"<zone>": <serial or null>}}`, what named serves after each run |
@@ -542,7 +544,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (587 total)
+# All tests (625 total)
 pytest
 
 # One module
@@ -576,9 +578,9 @@ The following controls are active out of the box:
 | Dependency pinning | All packages pinned to exact versions in `requirements.txt` |
 | Least privilege | Container drops to a non-root `django` user at runtime via `gosu` |
 
-Production-only (enabled in `config/settings/production.py`):
-- `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`
-- `SECURE_HSTS_SECONDS = 31536000` with subdomains and preload
+With HTTPS:
+- **Secure cookies** (`SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`) turn on by themselves when every `CSRF_TRUSTED_ORIGINS` entry is `https://`. Signing in over plain HTTP then no longer works; `SECURE_COOKIES=True` or `False` in `.env` overrides it.
+- **HSTS** is off unless you set `DJANGO_SETTINGS_MODULE=config.settings.production` in `.env`: one year, with subdomains and preload. Browsers remember it, so turn it on only once HTTPS works for good.
 
 Known gaps (require additional tooling or infrastructure decisions):
 - First-time SSO users get Staff automatically — anyone who can sign in through your Okta/Authentik application can manage DNS. Restrict who may use that application in the identity provider
@@ -603,7 +605,8 @@ Every action is written to the audit log (**Manage → Audit Log**,
 | Users | Created, updated (including role changes), deleted |
 | API tokens | Created, revoked |
 
-Each entry has the time, action, user (`system` for syncs), the client IP
+Each entry has the time, action, user (`system` for syncs; the name is kept
+when the user is deleted), the client IP
 and what was changed. Updates list **old → new** values, for example
 `Updated A "www" in example.com: value: 192.0.2.10 → 192.0.2.20; TTL: zone default → 300`;
 deletions keep what the object was. Changes made through the API start with

@@ -153,6 +153,14 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > has to be corrected the next time you edit it. `/admin/login/` now has the
 > same lockout as the login page.
 
+> **0.2.20 — bug fixes; secure cookies.** One migration (0011) stores the
+> user's name on each audit log entry, so it survives deleting the user: take
+> the backup in 0.3. If every `CSRF_TRUSTED_ORIGINS` entry is `https://`, the
+> session and CSRF cookies are now sent over HTTPS only, and signing in over
+> plain HTTP (e.g. directly on port 81) stops working. Set
+> `SECURE_COOKIES=False` in `.env` if you still need that.
+> `GET /api/v1/audit/` now needs a staff account. No agent update.
+
 ### 1.3 Rebuild and restart
 
 ```bash

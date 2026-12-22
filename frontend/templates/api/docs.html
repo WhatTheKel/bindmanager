@@ -820,9 +820,9 @@
           <div class="ep-title">
             <span class="method get">GET</span>
             <code class="ep-path">/api/v1/audit/</code>
-            &nbsp;<span class="auth-pill">Read-only</span>
+            &nbsp;<span class="auth-pill">Read-only, staff</span>
           </div>
-          <p class="ep-desc">List audit log entries. Covers zone/record/nameserver/user changes (updates with old → new values), API token events, zone syncs, and user login events, including changes made in <code>/admin/</code> (detail starts with <code>[admin]</code>) and through this API (<code>[API]</code>). <code>ip_address</code> is the client the action came from; empty for zone syncs.</p>
+          <p class="ep-desc">List audit log entries. Needs a staff account. Covers zone/record/nameserver/user changes (updates with old → new values), API token events, zone syncs, and user login events, including changes made in <code>/admin/</code> (detail starts with <code>[admin]</code>) and through this API (<code>[API]</code>). <code>ip_address</code> is the client the action came from; empty for zone syncs. <code>username</code> is the user's name at the time, <code>system</code> for syncs.</p>
         </div>
         <div class="ep-body">
           <div class="ep-label">Query Parameters</div>

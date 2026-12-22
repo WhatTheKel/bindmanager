@@ -18,6 +18,7 @@
 
 <form method="post">
   {% csrf_token %}
+  {% if form.non_field_errors %}<ul class="form-errors">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
 
   <div class="card" style="margin-bottom:1rem">
     <div class="card-header">Zone Identity</div>
@@ -45,6 +46,7 @@
         <div class="form-group" style="max-width:220px">
           <label class="form-label" for="{{ form.ip_version.id_for_label }}">IP Version</label>
           {{ form.ip_version }}
+          {% if form.ip_version.errors %}<ul class="form-errors">{% for e in form.ip_version.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
         </div>
       </div>
     </div>
@@ -68,7 +70,7 @@
     </div>
   </div>
 
-  <details class="card" style="margin-bottom:1rem"{% if form.soa_primary.errors or form.soa_contact.errors %} open{% endif %}>
+  <details class="card" style="margin-bottom:1rem"{% if form.refresh.errors or form.retry.errors or form.expire.errors or form.minimum_ttl.errors or form.default_ttl.errors or form.soa_primary.errors or form.soa_contact.errors or form.ns_from_records.errors %} open{% endif %}>
     <summary class="card-header" style="cursor:pointer;user-select:none">
       SOA Parameters <span style="color:var(--text-muted);font-weight:400;font-size:.8rem">(click to expand)</span>
     </summary>
@@ -77,22 +79,27 @@
         <div class="form-group">
           <label class="form-label" for="{{ form.refresh.id_for_label }}">Refresh (s)</label>
           {{ form.refresh }}
+          {% if form.refresh.errors %}<ul class="form-errors">{% for e in form.refresh.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
         </div>
         <div class="form-group">
           <label class="form-label" for="{{ form.retry.id_for_label }}">Retry (s)</label>
           {{ form.retry }}
+          {% if form.retry.errors %}<ul class="form-errors">{% for e in form.retry.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
         </div>
         <div class="form-group">
           <label class="form-label" for="{{ form.expire.id_for_label }}">Expire (s)</label>
           {{ form.expire }}
+          {% if form.expire.errors %}<ul class="form-errors">{% for e in form.expire.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
         </div>
         <div class="form-group">
           <label class="form-label" for="{{ form.minimum_ttl.id_for_label }}">Minimum TTL (s)</label>
           {{ form.minimum_ttl }}
+          {% if form.minimum_ttl.errors %}<ul class="form-errors">{% for e in form.minimum_ttl.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
         </div>
         <div class="form-group">
           <label class="form-label" for="{{ form.default_ttl.id_for_label }}">Default TTL (s)</label>
           {{ form.default_ttl }}
+          {% if form.default_ttl.errors %}<ul class="form-errors">{% for e in form.default_ttl.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
         </div>
       </div>
       <div class="form-grid-2">
@@ -114,6 +121,7 @@
           {{ form.ns_from_records }}
           <span>{{ form.ns_from_records.label }}</span>
         </label>
+        {% if form.ns_from_records.errors %}<ul class="form-errors">{% for e in form.ns_from_records.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
         <div class="form-hint">{{ form.ns_from_records.help_text }}</div>
       </div>
     </div>

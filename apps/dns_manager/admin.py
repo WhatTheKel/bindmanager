@@ -62,9 +62,9 @@ class RecordAdmin(DeleteEachMixin, admin.ModelAdmin):
 
 @admin.register(AuditLog)
 class AuditLogAdmin(admin.ModelAdmin):
-    list_display = ('created_at', 'user', 'ip_address', 'action', 'entity_type', 'entity_id')
+    list_display = ('created_at', 'username', 'ip_address', 'action', 'entity_type', 'entity_id')
     list_filter = ('action', 'entity_type')
-    readonly_fields = ('created_at', 'user', 'ip_address', 'action', 'entity_type',
+    readonly_fields = ('created_at', 'user', 'username', 'ip_address', 'action', 'entity_type',
                        'entity_id', 'detail')
 
     def has_add_permission(self, request):

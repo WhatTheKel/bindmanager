@@ -1,3 +1,6 @@
+# Optional, stricter than base.py: select it with
+# DJANGO_SETTINGS_MODULE=config.settings.production in .env. It adds HSTS,
+# which browsers remember for a year, so use it only once HTTPS works for good.
 from .base import *  # noqa
 
 SECURE_CONTENT_TYPE_NOSNIFF = True

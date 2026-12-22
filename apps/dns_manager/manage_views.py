@@ -63,8 +63,13 @@ def _zones_behind() -> list[tuple[Zone, list[str]]]:
     return result
 
 
-@staff_required
 def dashboard(request):
+    # Every sign-in (password or SSO) lands here by default, so send people
+    # without staff access on to the zone list instead of showing an error.
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    if not request.user.is_staff:
+        return redirect('dns_manager:zone_list')
     zone_stats = Zone.objects.aggregate(
         zone_count=Count('id'),
         dirty_count=Count('id', filter=Q(is_dirty=True)),
@@ -74,7 +79,7 @@ def dashboard(request):
         'record_count': Record.objects.count(),
         'ns_count':     NameServer.objects.count(),
         'dirty_count':  zone_stats['dirty_count'],
-        'recent_logs':  AuditLog.objects.select_related('user').order_by('-created_at')[:8],
+        'recent_logs':  AuditLog.objects.order_by('-created_at')[:8],
         'dirty_zones':  Zone.objects.filter(is_dirty=True).order_by('name')[:5],
         'agents_need_attention': _agents_needing_attention(NameServer.objects.all()),
         'behind_zones': _zones_behind(),
@@ -358,7 +363,7 @@ def nameserver_delete(request, pk):
 
 @staff_required
 def audit_log(request):
-    qs = AuditLog.objects.select_related('user').order_by('-created_at')
+    qs = AuditLog.objects.order_by('-created_at')
     paginator = Paginator(qs, 50)
     page_obj = paginator.get_page(request.GET.get('page'))
     return render(request, 'manage/audit_log.html', {'page_obj': page_obj})

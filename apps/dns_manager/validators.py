@@ -280,6 +280,8 @@ def normalize_target(record_type: str, value: str, zone_name: str) -> str:
     if not value:
         return value
     head, sep, target = value.rpartition(' ') if record_type == 'SRV' else ('', '', value)
+    if target == '.' and record_type in ('MX', 'SRV'):
+        return value    # "no mail" (RFC 7505) / "no such service" (RFC 2782)
     if target != '@':
         if record_type in _HOSTNAME_TARGET_TYPES:
             _check_hostname(target, f'{record_type} target')
@@ -379,6 +381,18 @@ def validate_record_conflicts(zone, record_type, name, value,
             raise ValidationError({'value': (
                 f'{label} already has this {record_type} record. '
                 f'To add another, use a different value.'
+            )})
+
+    if record_type == 'MX':
+        other_mx = others.filter(record_type='MX')
+        if (value or '').strip() == '.':
+            clash = other_mx.exists()
+        else:
+            clash = other_mx.filter(value='.').exists()
+        if clash:
+            raise ValidationError({'value': (
+                f'An MX record to "." says {label} accepts no mail, so it must be the '
+                f'only MX record there. Delete the other MX record first.'
             )})
 
     target = _in_zone_target(record_type, value, zone.name)

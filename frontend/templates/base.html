@@ -121,7 +121,7 @@
   {% for message in messages %}
   <div class="toast toast-{{ message.tags }}">
     <span>{{ message }}</span>
-    <button type="button" class="toast-close" title="Dismiss">×</button>
+    <button type="button" class="toast-close" title="Dismiss" aria-label="Dismiss" onclick="this.parentElement.remove()">×</button>
   </div>
   {% endfor %}
 </div>
