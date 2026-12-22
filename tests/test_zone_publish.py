@@ -38,7 +38,7 @@ class TestSyncPublishes:
 
     def test_failed_sync_keeps_previous_publication(self, zone, no_bind):
         zone.published_content, zone.published_serial = '; good\n', 5
-        zone.save()
+        zone.save(update_fields=['published_content', 'published_serial'])
         Record.objects.create(zone=zone, name='www', record_type='A', value='192.0.2.10')
         no_bind.side_effect = RuntimeError('named-checkzone failed')
         sync_zone.apply(args=[zone.pk])

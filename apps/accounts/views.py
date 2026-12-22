@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.conf import settings
-from django.contrib import messages
+from django.contrib import admin, messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.http import HttpResponse, JsonResponse
@@ -45,6 +45,13 @@ class SmartLoginView(LoginView):
         if self.request.user.is_staff and next_url in ('', '/'):
             return '/dashboard/'
         return super().get_success_url()
+
+
+def admin_login(request):
+    """/admin/login/ — Django's own login form, with the same lockout."""
+    if request.method == 'POST' and lockout.is_locked(request):
+        return _locked_response()
+    return admin.site.login(request)
 
 
 class LockoutTokenObtainPairView(TokenObtainPairView):

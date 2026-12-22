@@ -3,12 +3,12 @@ import secrets
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.contrib.auth.models import User
-from django.db.models.signals import m2m_changed
+from django.db.models.signals import m2m_changed, pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
 from .validators import (
-    normalize_owner, normalize_target, validate_priority,
+    normalize_nameserver_name, normalize_owner, normalize_target, validate_priority,
     validate_record_conflicts, validate_record_value,
     validate_soa_contact, validate_soa_primary,
 )
@@ -54,6 +54,14 @@ class NameServer(models.Model):
     def __str__(self):
         return self.name
 
+    def clean(self):
+        # Runs for ModelForms (manage UI, Django admin); the API serializer
+        # calls the same function itself.
+        try:
+            self.name = normalize_nameserver_name(self.name)
+        except ValidationError as e:
+            raise ValidationError({'name': e.messages})
+
     def save(self, *args, **kwargs):
         if not self.api_key:
             self.api_key = secrets.token_hex(32)
@@ -64,9 +72,11 @@ class NameServer(models.Model):
             _mark_zones_dirty(self.zones.all())
 
     def delete(self, *args, **kwargs):
-        # Its NS records disappear from every zone it served
-        _mark_zones_dirty(self.zones.all())
-        return super().delete(*args, **kwargs)
+        # Its NS records disappear from every zone it served. In one
+        # transaction, so a sync can't run between the two and miss it.
+        with transaction.atomic():
+            _mark_zones_dirty(self.zones.all())
+            return super().delete(*args, **kwargs)
 
     @property
     def agent_status(self) -> str:
@@ -177,8 +187,28 @@ class Zone(models.Model):
     CONTENT_FIELDS = ('name', 'refresh', 'retry', 'expire', 'minimum_ttl', 'default_ttl',
                       'soa_primary', 'soa_contact', 'ns_from_records')
 
+    # Written by the sync (tasks.sync_zone) while people edit. A plain save()
+    # leaves them alone: this instance may have been read before a sync
+    # finished, and writing its old serial or published version back would
+    # undo that sync and reuse a serial the nameservers already have.
+    SYNC_FIELDS = ('serial', 'is_dirty', 'published_content', 'published_serial',
+                   'published_at', 'sync_lock_until')
+
     def save(self, *args, **kwargs):
+        if self._state.adding:
+            # Continue after the serial of a deleted zone with this name
+            self.serial = max(self.serial, RetiredSerial.last(self.name))
+            return super().save(*args, **kwargs)
+        with transaction.atomic():
+            self._save_existing(*args, **kwargs)
+
+    def _save_existing(self, *args, **kwargs):
+        if kwargs.get('update_fields') is None and not kwargs.get('force_insert'):
+            skip = set(self.SYNC_FIELDS) | self.get_deferred_fields()
+            kwargs['update_fields'] = {f.name for f in self._meta.concrete_fields
+                                       if not f.primary_key and f.attname not in skip}
         update_fields = kwargs.get('update_fields')
+        renamed_from = None
         if self.pk is not None and not self._state.adding and (
                 update_fields is None or set(update_fields) & set(self.CONTENT_FIELDS)):
             old = Zone.objects.filter(pk=self.pk).values(*self.CONTENT_FIELDS).first()
@@ -186,7 +216,14 @@ class Zone(models.Model):
                 self.is_dirty = True
                 if update_fields is not None:
                     kwargs['update_fields'] = set(update_fields) | {'is_dirty', 'updated_at'}
+                if old['name'] != self.name:
+                    renamed_from = old['name']
         super().save(*args, **kwargs)
+        if renamed_from:
+            current = Zone.objects.filter(pk=self.pk)
+            RetiredSerial.retire(renamed_from, current)
+            last = RetiredSerial.last(self.name)
+            current.filter(serial__lt=last).update(serial=last)
 
     def own_ns_records(self):
         """The zone's active NS records at the apex (its NS set when
@@ -234,6 +271,42 @@ class Zone(models.Model):
     def mark_dirty(self):
         self.is_dirty = True
         self.save(update_fields=['is_dirty', 'updated_at'])
+
+
+class RetiredSerial(models.Model):
+    """The last serial of a zone name that was deleted or renamed away.
+
+    Agents fetch a zone only when its serial changes. A zone created again
+    under the same name on the same day would restart at the same serial, and
+    an agent that hadn't run in between would keep serving the old zone. New
+    zones therefore continue from here.
+    """
+    name = models.CharField(max_length=255, unique=True)
+    serial = models.PositiveBigIntegerField()
+
+    class Meta:
+        db_table = 'retired_serials'
+
+    def __str__(self):
+        return f'{self.name} {self.serial}'
+
+    @classmethod
+    def last(cls, name: str) -> int:
+        return cls.objects.filter(name=name).values_list('serial', flat=True).first() or 0
+
+    @classmethod
+    def retire(cls, name: str, zone_qs) -> None:
+        # Read from the database: the instance at hand may predate a sync
+        serial = zone_qs.values_list('serial', flat=True).first()
+        if serial is not None:
+            cls.objects.update_or_create(
+                name=name, defaults={'serial': max(serial, cls.last(name))})
+
+
+@receiver(pre_delete, sender=Zone)
+def _retire_serial(sender, instance, **kwargs):
+    """A signal, so bulk deletes (Django admin) are covered too."""
+    RetiredSerial.retire(instance.name, Zone.objects.filter(pk=instance.pk))
 
 
 @receiver(m2m_changed, sender=Zone.nameservers.through)

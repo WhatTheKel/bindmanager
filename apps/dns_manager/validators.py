@@ -13,6 +13,14 @@ _HOSTNAME_TYPES = {'NS', 'CNAME', 'PTR', 'MX'}
 # CAA: flags (0-255), a tag of letters/digits, then the value.
 _CAA_RE = re.compile(r'^(\d{1,3})\s+([A-Za-z0-9]+)\s+(\S.*)$')
 
+# Zone-file text: an escape (\X, or \DDD up to 255), a "quoted" string, and an
+# unquoted word. Outside quotes ; starts a comment and ( ) group lines.
+_ESCAPE = r'\\(?:[01]\d\d|2[0-4]\d|25[0-5]|\D)'
+_QUOTED = rf'"(?:[^"\\]|{_ESCAPE})*"'
+_WORD = rf'(?:[^\s"\\;()]|{_ESCAPE})+'
+_STRINGS_RE = re.compile(rf'(?:{_QUOTED}|{_WORD}|\s+)+')
+_ONE_STRING_RE = re.compile(rf'{_QUOTED}|{_WORD}')
+
 
 def _is_ip(value: str) -> bool:
     try:
@@ -76,6 +84,21 @@ def validate_record_value(record_type: str, value: str) -> None:
             raise ValidationError(
                 'CAA value must be "flags tag value", e.g. 0 issue "letsencrypt.org" '
                 '(flags 0-255; tag such as issue, issuewild or iodef).'
+            )
+        if not _ONE_STRING_RE.fullmatch(match.group(3)):
+            raise ValidationError(
+                'Put the CAA value in one pair of double quotes, e.g. 0 issue "letsencrypt.org" '
+                'or 0 issue ";" (without quotes, ";" starts a comment).'
+            )
+
+    elif record_type == 'TXT':
+        # Written to the zone file as typed when it starts and ends with a
+        # quote (zone_engine/generator.py); otherwise quoted and escaped there.
+        if value.startswith('"') and value.endswith('"') and not _STRINGS_RE.fullmatch(value):
+            raise ValidationError(
+                'The quotes in this TXT value don\'t match up. Enter the text without '
+                'surrounding quotes (they are added automatically), or write a quote inside '
+                'a quoted string as \\" and a backslash as \\\\.'
             )
 
 
@@ -177,6 +200,16 @@ def validate_soa_primary(value: str) -> None:
         _check_hostname(value, 'SOA primary server')
 
 
+def normalize_nameserver_name(name: str) -> str:
+    """Drop a trailing dot and check it's a host name. It becomes an NS record
+    in every zone the server is assigned to, so a bad one stops them all."""
+    name = (name or '').strip()
+    name = name[:-1] if name.endswith('.') else name
+    _check_labels(name, 'nameserver name')
+    _check_hostname(name, 'nameserver name')
+    return name
+
+
 def normalize_zone_name(name: str) -> str:
     """Lower-case, drop a trailing dot, and check it's a valid domain name."""
     name = (name or '').strip().lower().rstrip('.')
@@ -215,6 +248,9 @@ def normalize_owner(name: str, zone_name: str, record_type: str = None) -> str:
     _check_labels(raw, 'record name', allow_wildcard=True)
     if record_type in _HOSTNAME_OWNER_TYPES:
         _check_hostname(raw, f'name for an {record_type} record', allow_wildcard=True)
+    if len(raw) + 1 + len(zone) > 253:
+        raise ValidationError(
+            f'"{raw}.{zone}" is too long: a full DNS name can have at most 253 characters.')
     return raw
 
 

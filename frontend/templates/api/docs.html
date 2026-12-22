@@ -670,9 +670,9 @@
             <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
             <tbody>
               <tr><td class="param-name">zone</td><td class="param-type">integer</td><td class="param-req">required</td><td>Zone ID</td></tr>
-              <tr><td class="param-name">name</td><td class="param-type">string</td><td class="param-req">required</td><td>Record label. Use <code>@</code> for the zone apex</td></tr>
+              <tr><td class="param-name">name</td><td class="param-type">string</td><td class="param-req">required</td><td>Record label. Use <code>@</code> for the zone apex. At most 253 characters including the zone name</td></tr>
               <tr><td class="param-name">record_type</td><td class="param-type">string</td><td class="param-req">required</td><td><code>A</code>, <code>AAAA</code>, <code>CNAME</code>, <code>MX</code>, <code>TXT</code>, <code>NS</code>, <code>PTR</code>, <code>SRV</code>, <code>CAA</code>…</td></tr>
-              <tr><td class="param-name">value</td><td class="param-type">string</td><td class="param-req">required</td><td>Record data (IP, hostname, TXT string, etc.)</td></tr>
+              <tr><td class="param-name">value</td><td class="param-type">string</td><td class="param-req">required</td><td>Record data (IP, hostname, TXT string, etc.). TXT: plain text, quotes are added for you. CAA: quote the value, e.g. <code>0 issue "letsencrypt.org"</code></td></tr>
               <tr><td class="param-name">ttl</td><td class="param-type">integer</td><td class="param-opt">optional</td><td>TTL in seconds. Omit to inherit the zone default</td></tr>
               <tr><td class="param-name">priority</td><td class="param-type">integer</td><td class="param-opt">optional</td><td>Required for MX and SRV records</td></tr>
               <tr><td class="param-name">is_active</td><td class="param-type">boolean</td><td class="param-opt">optional</td><td>Include in zone file (default <code>true</code>)</td></tr>
@@ -780,7 +780,7 @@
           <table class="param-table">
             <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
             <tbody>
-              <tr><td class="param-name">name</td><td class="param-type">string</td><td class="param-req">required</td><td>FQDN of the nameserver, e.g. <code>ns1.example.com</code></td></tr>
+              <tr><td class="param-name">name</td><td class="param-type">string</td><td class="param-req">required</td><td>FQDN of the nameserver, e.g. <code>ns1.example.com</code>. Must be a valid host name (no <code>_</code> or spaces); a trailing dot is dropped</td></tr>
               <tr><td class="param-name">address</td><td class="param-type">string</td><td class="param-req">required</td><td>IP address</td></tr>
               <tr><td class="param-name">config_dir</td><td class="param-type">string</td><td class="param-req">required</td><td>Zone file directory on the nameserver</td></tr>
               <tr><td class="param-name">is_active</td><td class="param-type">boolean</td><td class="param-opt">optional</td><td>Default <code>true</code></td></tr>

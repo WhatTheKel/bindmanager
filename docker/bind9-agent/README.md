@@ -29,6 +29,14 @@ beyond one server" section):
 - Want zero Docker involvement in DNS → Option A (bare metal + systemd
   timer) has one less moving part.
 
+## Known problem: the zone list can't be updated
+
+`docker-compose.agent.yml` mounts `named.bindmanager.conf` as a single file.
+The agent replaces that file on every run, which isn't possible on a
+single-file mount, so runs fail with `Device or resource busy` and BIND is
+never reloaded. Until this is fixed, run the agent on the host (Option A)
+instead.
+
 ## How it reaches the host's BIND9
 
 Unlike `docker-compose.node.yml` (where `named` and the agent share a

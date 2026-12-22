@@ -7,6 +7,8 @@ from apps.accounts.views import SmartLoginView
 admin.site.has_permission = lambda request: request.user.is_active and request.user.is_superuser
 
 urlpatterns = [
+    # Before admin.site.urls, so our view (with the login lockout) wins
+    path('admin/login/', account_views.admin_login),
     path('admin/', admin.site.urls),
     path('auth/', include('social_django.urls', namespace='social')),
     # Override login before the generic auth.urls include so our view wins

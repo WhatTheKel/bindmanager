@@ -143,6 +143,16 @@ Skim the diff of `.env.example` from 0.1 for any you might need.
 > docs/REFERENCE.md, *Audit Log & Syslog*); left out, nothing is sent. No
 > agent update.
 
+> **0.2.19 — bug fixes; update the agents too.** One migration (0010) adds a
+> small table: take the backup in 0.3. No `.env` changes. Agent 0.2.19
+> retries a failed `rndc reload` on the next run; older agents left BIND on
+> the old version until the zone changed again, so update every nameserver
+> (Part 2). Until then Manage → Nameservers shows them as outdated.
+> Nameserver names, TXT/CAA quoting and over-long names are now checked when
+> you save. Existing records aren't touched, but one that breaks these rules
+> has to be corrected the next time you edit it. `/admin/login/` now has the
+> same lockout as the login page.
+
 ### 1.3 Rebuild and restart
 
 ```bash
@@ -335,6 +345,7 @@ Part 1 again.
 | Login page says *Too many failed login attempts* | 10 failed logins from that IP in 5 minutes; it clears 5 minutes after the last one. To clear it now: `docker compose exec web python manage.py shell -c "from django.core.cache import cache; cache.delete('login_fail:<client-ip>')"` (the IP is in the audit log's failed-login entries) |
 | Manage → Nameservers shows an agent as *Stale* | That nameserver's agent stopped checking in: `systemctl status bindmanager-agent.timer` and `journalctl -u bindmanager-agent -n 50` on it |
 | A script gets `401` with `Authorization: Token bmt_…` | The token was revoked, has expired, or its user was deactivated — the response's `detail` says which. Create a new one under user menu → **API tokens** |
+| Nameserver agent logs `not reloaded, will retry next run` | `rndc reload` failed for that zone; the message ends with rndc's reason. The new file is in place and every run tries again (agent 0.2.19+). If it keeps failing, check `rndc status` on that server |
 | Nameserver agent logs `401` after an update | The app didn't change keys on update — check `api_key` in `config.ini` still matches the nameserver's key in **Manage > Nameservers** |
 
 ---

@@ -164,11 +164,11 @@
     <div class="flex-row">
       {% if records_page.has_previous %}
         <a href="?{% url_replace rpage=records_page.previous_page_number %}"
-           class="btn btn-ghost btn-sm"← Prev</a>
+           class="btn btn-ghost btn-sm">← Prev</a>
       {% endif %}
       {% if records_page.has_next %}
         <a href="?{% url_replace rpage=records_page.next_page_number %}"
-           class="btn btn-ghost btn-sm"Next →</a>
+           class="btn btn-ghost btn-sm">Next →</a>
       {% endif %}
     </div>
   </div>

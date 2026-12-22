@@ -3,7 +3,8 @@ from rest_framework import serializers
 from apps.dns_manager.models import Zone, Record, NameServer, AuditLog
 from apps.dns_manager.ptr import reverse_zone_for_subnet, snapshot, sync_ptr
 from apps.dns_manager.validators import (
-    normalize_owner, normalize_target, normalize_zone_name, validate_priority,
+    normalize_nameserver_name, normalize_owner, normalize_target, normalize_zone_name,
+    validate_priority,
     validate_record_conflicts, validate_record_value,
 )
 
@@ -16,6 +17,17 @@ class NameServerSerializer(serializers.ModelSerializer):
         fields = ['id', 'name', 'address', 'config_dir', 'is_active',
                   'agent_version', 'agent_last_seen', 'agent_status']
         read_only_fields = ['agent_version', 'agent_last_seen']
+
+    def validate_name(self, value):
+        try:
+            name = normalize_nameserver_name(value)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(e.messages)
+        # The field's own unique check saw the name before it was normalised
+        if NameServer.objects.filter(name=name).exclude(
+                pk=getattr(self.instance, 'pk', None)).exists():
+            raise serializers.ValidationError(f'Nameserver "{name}" already exists.')
+        return name
 
 
 class RecordSerializer(serializers.ModelSerializer):

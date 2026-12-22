@@ -89,6 +89,9 @@ so named can read them when it runs as another user or in a container.
   other zones are still updated; that zone keeps its existing file, is
   retried on the next run, and the run exits non-zero so the failure shows
   up in `systemctl status` / the journal.
+- If `rndc reload` fails for a zone (0.2.19+), the other zones are still
+  reloaded, and every later run tries that zone again until named serves the
+  new version. The zones named has taken are tracked in `manifest_file`.
 - Deleting a NameServer's assignment to a zone (or the zone itself) removes
   the local `.zone` file and drops it from the generated config include on
   the next run.

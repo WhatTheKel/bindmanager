@@ -1,10 +1,20 @@
 from django.contrib import admin
+from django.db import transaction
 from .models import NameServer, Zone, Record, AuditLog
 from . import audit
 
 
+class DeleteEachMixin:
+    """Bulk "Delete selected" calls each object's own delete(), which queues
+    the affected zones for sync; the default queryset.delete() skips it."""
+    def delete_queryset(self, request, queryset):
+        with transaction.atomic():
+            for obj in queryset:
+                obj.delete()
+
+
 @admin.register(NameServer)
-class NameServerAdmin(admin.ModelAdmin):
+class NameServerAdmin(DeleteEachMixin, admin.ModelAdmin):
     list_display = ('name', 'address', 'is_active', 'updated_at')
     list_filter = ('is_active',)
     readonly_fields = ('api_key',)
@@ -30,6 +40,8 @@ class ZoneAdmin(admin.ModelAdmin):
     list_display = ('name', 'zone_type', 'ip_version', 'is_dirty', 'serial', 'updated_at')
     list_filter = ('zone_type', 'ip_version', 'is_dirty', 'ns_from_records')
     search_fields = ('name',)
+    # Owned by the sync; "Mark selected zones as dirty" queues a re-sync.
+    readonly_fields = Zone.SYNC_FIELDS
     inlines = [RecordInline]
     actions = ['mark_dirty']
 
@@ -42,7 +54,7 @@ class ZoneAdmin(admin.ModelAdmin):
 
 
 @admin.register(Record)
-class RecordAdmin(admin.ModelAdmin):
+class RecordAdmin(DeleteEachMixin, admin.ModelAdmin):
     list_display = ('zone', 'name', 'record_type', 'ttl', 'value', 'is_active')
     list_filter = ('record_type', 'is_active')
     search_fields = ('name', 'value', 'zone__name')

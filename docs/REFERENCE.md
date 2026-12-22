@@ -245,8 +245,9 @@ bindmanager/
 │       │   ├── 0006_nameserver_agent_checkin.py    # agent version + last check-in per nameserver
 │       │   ├── 0007_serving_status.py              # serial each nameserver serves; zone published_at
 │       │   ├── 0008_zone_soa_overrides_ns_from_records.py  # per-zone SOA primary/contact; zone's own NS records
-│       │   └── 0009_auditlog_ip_address.py         # client IP on audit log entries
-│       ├── models.py           # Zone, Record, NameServer, AuditLog
+│       │   ├── 0009_auditlog_ip_address.py         # client IP on audit log entries
+│       │   └── 0010_retiredserial.py               # last serial of deleted/renamed zones, so a recreated zone never reuses one
+│       ├── models.py           # Zone, Record, NameServer, AuditLog, RetiredSerial
 │       ├── tasks.py            # Celery: sync_dirty_zones dispatcher (+ central cleanup) + per-zone sync_zone task
 │       ├── templatetags/
 │       │   └── dns_tags.py     # rtype_class filter + url_replace tag
@@ -311,6 +312,7 @@ bindmanager/
 │   ├── test_e2e_fixes.py       # Live-test fixes: long TXT split, named load check (app + agent), CAA/host-name/CNAME-target rules, orphan PTRs (50 tests)
 │   ├── test_bug_sweep.py       # Re-sync on zone/NS changes, name/priority/SRV validation, sync lock + audit de-dup, central cleanup, agent partial failure (67 tests)
 │   ├── test_bug_sweep_2.py     # One-line values, inactive nameservers kept on zone edit, sync_zones publishes, TTL 0, no password-reset pages (15 tests)
+│   ├── test_bug_sweep_3.py     # Agent reload retry, zone save vs sync, /admin/ bulk delete + lockout, serial reuse, blocking input, record paging (40 tests)
 │   ├── test_generator.py       # Zone engine: _bump_serial, _quote_txt, build_zone, file layout (33 tests)
 │   ├── test_login_lockout.py   # Real client IP despite fake X-Forwarded-For; lockout before password; /api/token/ shares it (15 tests)
 │   ├── test_models.py          # Zone, Record, AuditLog, NameServer (12 tests)
@@ -377,11 +379,15 @@ Any change that affects a zone file sets `is_dirty = True` (shown as *Pending Sy
 
 If a sync fails, the zone stays *Pending Sync* and is retried on every scheduled run; the audit log records the failure (with `named-checkzone`'s reason) once, not on every retry. **Meanwhile the nameservers keep serving the last published version** — a pending or broken edit never reaches them and never removes the zone from them. Each run also removes the central files of deleted or renamed zones.
 
+**Serials** are `YYYYMMDDnn` and only go up. Agents fetch a zone when its serial changes, so the last serial of a deleted or renamed zone is kept: a zone created again under that name continues after it. The serial, published version and pending flag belong to the sync; they are read-only in `/admin/`, where *Mark selected zones as dirty* queues a re-sync.
+
 **Validation on save:** the Manage UI, Django admin and REST API all check zones and records before they reach the sync pipeline:
 
 - **Zone names** are lower-cased, lose a trailing dot and must be a valid domain name.
-- **Record names** are stored relative to the zone: `www`, `www.example.com` and `www.example.com.` all become `www` (`@` for the apex). Spaces, invalid characters and names outside the zone are rejected. `*` wildcards and `_` labels (`_dmarc`, `_sip._tcp`) are fine.
+- **Nameserver names** lose a trailing dot and must be a valid host name (letters, digits and `-`; no `_` or spaces), because the name becomes an `NS` record in every zone the server is assigned to.
+- **Record names** are stored relative to the zone: `www`, `www.example.com` and `www.example.com.` all become `www` (`@` for the apex). Spaces, invalid characters and names outside the zone are rejected. `*` wildcards and `_` labels (`_dmarc`, `_sip._tcp`) are fine. The name and zone together can have at most 253 characters.
 - **Values** must be on one line — line breaks, tabs and other control characters are rejected (a line break in a TXT value would make BIND reject the whole zone). Join a long TXT value such as a DKIM key into one line; it's split into 255-character strings for you. `A`/`AAAA` must be real IPv4/IPv6 addresses; `NS`/`CNAME`/`PTR`/`MX` must be hostnames, not IPs. `SRV` values must be `weight port target`. `MX` and `SRV` need a priority. SOA records can't be added (the zone's settings generate the SOA).
+- **Quotes:** type TXT text without surrounding quotes; they are added for you. If you do quote it, the quotes must match up (inside them, write `\"` for a quote and `\\` for a backslash). A `CAA` value is one word or one quoted string, e.g. `0 issue "letsencrypt.org"`; anything with a `;` needs the quotes (`0 issue ";"`), because an unquoted `;` starts a comment.
 - **Hostname targets** (CNAME/MX/NS/PTR/SRV): a name without a trailing dot is relative to the zone, so a target ending with the zone's own name gets the missing dot (`www.example.com` → `www.example.com.`); `www` is fine as is; any other dotted name without a dot (`www.other.org`) is rejected with a message, because it would silently become `www.other.org.example.com.`.
 - **Conflicts:** a CNAME at a name that has other records (or at the apex), any record at a name that is already a CNAME, and exact duplicates are rejected. Several `A`/`AAAA` records with the same name are fine — that's how a name returns multiple IPs. Inactive records are ignored by these checks, since they aren't written to the zone file.
 - **TTL:** leave it blank to use the zone's default TTL. `0` is a real TTL (don't cache) and is written as `0`.
@@ -536,7 +542,7 @@ curl http://<host>:81/api/v1/zones/ \
 ## Running Tests
 
 ```bash
-# All tests (547 total)
+# All tests (587 total)
 pytest
 
 # One module
@@ -561,7 +567,7 @@ The following controls are active out of the box:
 |---|---|
 | HTTP security headers | CSP, `Referrer-Policy`, `Permissions-Policy`, `X-Content-Type-Options`, `X-Frame-Options` set by Nginx on every response |
 | Session timeout | 8 hours (configurable via `SESSION_COOKIE_AGE` in `.env`) |
-| Login rate limiting | Per client IP, shared by the login page and `/api/token/`: after 10 failed attempts within 5 minutes every attempt gets HTTP 429 — checked before the password, so even the right one is refused until it expires. The IP is the one nginx saw (`TRUSTED_PROXY_COUNT`, default 1), so a faked `X-Forwarded-For` can't dodge it or fake the IP in the audit log. Counted in Redis, shared by all workers |
+| Login rate limiting | Per client IP, shared by the login page, `/admin/login/` and `/api/token/`: after 10 failed attempts within 5 minutes every attempt gets HTTP 429 — checked before the password, so even the right one is refused until it expires. The IP is the one nginx saw (`TRUSTED_PROXY_COUNT`, default 1), so a faked `X-Forwarded-For` can't dodge it or fake the IP in the audit log. Counted in Redis, shared by all workers |
 | API rate limiting | DRF throttling — 20/min anonymous, 300/min authenticated, 300/min per pull-agent key, applied to every REST endpoint |
 | Audit log integrity | Append-only from application code; add/change/delete disabled in the Django admin. Every change records old → new values and the client IP, including changes made in `/admin/`; entries can also be sent to syslog / a SIEM (see [Audit Log & Syslog](#audit-log--syslog)) |
 | API docs | `/api/v1/` requires `is_superuser=True` — staff-only users are redirected to login |

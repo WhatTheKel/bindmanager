@@ -53,7 +53,7 @@ from pathlib import Path
 # "Releasing"). Sent as the User-Agent on every request; the app shows it
 # per nameserver in Manage > Nameservers and flags agents older than its own
 # copy of this file.
-AGENT_VERSION = '0.2.16'
+AGENT_VERSION = '0.2.19'
 
 log = logging.getLogger('bindmanager_agent')
 
@@ -356,9 +356,18 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
     failed: list[str] = []
     previous: dict[str, str | None] = {}   # file content before this run's write
     expected: dict[str, int] = {}          # serial each written file should load
+    written: dict[str, int] = {}           # the same, kept if the reload fails; may be
+                                           # newer than the list if published mid-run
+    to_reload: list[str] = []              # written now, or by a run whose reload failed
     for name, zone in assigned_by_name.items():
         on_disk = local_serial(cfg, name)
         if on_disk == zone['serial']:
+            # The manifest holds the serial named last took. If it differs,
+            # an earlier run wrote this file but couldn't reload it.
+            if name in manifest and manifest[name] != on_disk:
+                log.info('zone %s: retrying the reload to serial %s', name, on_disk)
+                to_reload.append(name)
+                expected[name] = on_disk
             continue
         log.info('zone %s changed (disk=%s api=%s)', name, on_disk, zone['serial'])
         if dry_run:
@@ -371,12 +380,13 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
             detail = fetch_zone_content(cfg, name)
             previous[name] = zone_file.read_text(encoding='utf-8') if zone_file.exists() else None
             write_zone_file(cfg, name, detail['content'])
-            expected[name] = detail['serial']
+            expected[name] = written[name] = detail['serial']
         except Exception as exc:
             log.error('zone %s not updated: %s', name, exc)
             failed.append(name)
             continue
         changed.append(name)
+        to_reload.append(name)
 
     removed = [name for name in manifest if name not in assigned_by_name]
     for name in removed:
@@ -398,7 +408,7 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
 
     if stage:
         # named isn't reading these files yet: no reload, nothing to wait for.
-        save_manifest(cfg, {name: z['serial'] for name, z in present.items()})
+        save_manifest(cfg, {name: written.get(name, z['serial']) for name, z in present.items()})
         log.info('staged (named not reloaded): %d written, %d removed, %d failed, '
                  '%d total assigned', len(changed), len(removed), len(failed), len(assigned_by_name))
         return 1 if failed else 0
@@ -406,13 +416,26 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
     if topology_changed:
         reload_all(cfg)
     else:
-        for name in changed:
-            reload_zone(cfg, name)
+        for name in to_reload:
+            # One failed reload must not hold back the other zones. The file
+            # stays; the manifest (below) makes the next run try again.
+            try:
+                reload_zone(cfg, name)
+            except RuntimeError as exc:
+                log.error('zone %s not reloaded, will retry next run: %s', name, exc)
+                failed.append(name)
+                del expected[name]
 
     # A file named won't load (it keeps serving the old version) goes back to
     # the previous one, so the file on disk always matches what is served, a
     # restart of named can't take the zone down, and the next run retries.
     for name, serving in wait_for_serials(cfg, expected).items():
+        if name not in previous:
+            # Written by an earlier run, so there is no older file to restore
+            log.error('zone %s: named did not load serial %s (serving %s); its log says why. '
+                      'Will retry next run.', name, expected[name], serving)
+            failed.append(name)
+            continue
         log.error('zone %s not updated: named did not load serial %s (serving %s); '
                   'its log says why. Restoring the previous file.',
                   name, expected[name], serving)
@@ -422,7 +445,9 @@ def _sync(cfg: Config, assigned_by_name: dict[str, dict], dry_run: bool = False,
         if name in present and previous.get(name) is None:
             del present[name]
 
-    new_manifest = {name: z['serial'] for name, z in present.items()}
+    # 0 = named hasn't taken this zone's current version: retry next run
+    new_manifest = {name: 0 if name in failed else written.get(name, z['serial'])
+                    for name, z in present.items()}
     save_manifest(cfg, new_manifest)
 
     log.info('sync complete: %d changed, %d removed, %d failed, %d total assigned',
